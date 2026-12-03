@@ -1,6 +1,6 @@
 {
   "name": "agora-recruitment-screening-assistant-demo",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Collect practical candidate evidence for human review.",
   "private": true,
   "engines": {
