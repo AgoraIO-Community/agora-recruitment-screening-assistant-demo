@@ -26,6 +26,7 @@ A recruitment screening voice AI demo built with Agora and Next.js. Try a sample
 - **Flexible answers:** correct a detail, skip a question, or ask to end the interview.
 - **Interview recap:** ask for a summary of your examples and topics still unanswered.
 - **Voice and transcript:** answer aloud and review the recognized exchange in text.
+- **Feedback:** after a call, tell us how it went and what you want to build. If the demo is not your use case, choose **Don't see your use case?** under the start button. For a self-hosted demo, configure delivery in `lib/submit-feedback.ts` to collect responses.
 
 ## Tech Stack
 
