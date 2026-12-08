@@ -2,7 +2,7 @@
 
 ## Components
 
-The browser uses Agora RTC for audio and RTM for transcript and Agent events. Next.js only signs credentials and starts/stops the managed Agent. No business session, data API, local file store or persistent application database is required. Native Node.js, Docker and a Next.js-compatible serverless deployment use the same conversation flow. Actual hosted voice acceptance remains a separate check.
+Agora RTC carries audio and RTM carries session events. Next.js signs credentials and hosts the scoped workspace and tool handlers. Each browser receives a signed synthetic applicant session. Candidates consent, skip or edit versioned questions, review a draft and submit it once to the human-review sandbox queue. Recruiters enter the separately provisioned server credential `DEMO_RECRUITER_ACCESS_TOKEN` for read-only access. Use fictional evidence. Production ATS integration and recruiter validation are pending.
 
 ## Session time limit
 
@@ -14,19 +14,9 @@ The conversation header shows a small, muted countdown (10:00 left) immediately 
 
 The page requests an RTC/RTM token and starts the managed Agent using requester_id and channel_name. RTM is ready before the RTC conversation component mounts. End conversation stops the Agent, logs out RTM and unmounts hook-owned media. No customer, shopping, follow-up or event session participates in startup.
 
-## State
+## State and deployment
 
-Scenario instructions and static public reference material are bundled with the app. Current-call transcript, activity and Inspector state live in browser memory. There is no business Map, writable result file, business API or application database.
-
-## Ownership and invariants
-
-LandingPage owns bootstrap and RTM. ConversationComponent owns RTC/toolkit subscriptions and uses the StrictMode guard. Preserve local-user UID normalization and interrupted turns. Token, invite and stop routes own privileged operations. lib/agent-tools.ts always returns an empty list.
-
-## Deployment
-
-The browser uses Agora RTC for audio and RTM for transcript and Agent events. Next.js only signs credentials and starts/stops the managed Agent. No business session, data API, local file store or persistent application database is required. Native Node.js, Docker and a Next.js-compatible serverless deployment use the same conversation flow. Actual hosted voice acceptance remains a separate check.
-
-Supply NEXT_PUBLIC_AGORA_APP_ID at build and runtime and keep NEXT_AGORA_APP_CERTIFICATE server-only. No persistent volume is required. Synthetic verification does not prove real speech or hosted reachability.
+SQLite requires a writable persistent volume for durable records (`SCENARIO_DB_PATH`). Use a single Node.js 24 instance. Set `SCENARIO_TOOL_BASE_URL` to the trusted HTTPS origin for hosted voice callbacks. Local HTTP supports the manual workspace and a conversation-only voice fallback. The server issues a signed HTTP-only candidate cookie. Candidate and recruiter routes authorize each request independently.
 
 ## Usage FAQ ownership
 
@@ -56,7 +46,7 @@ Configured scenario reference, explicitly separate from live business records.
 
 ### Capability boundary
 
-The Support Engineer role is a configured example, and candidate answers exist only in this conversation. No ATS, resume store, candidate profile or application record is connected. Do not request identity documents, age, family information, health information, secrets or customer credentials. Do not fabricate experience, infer protected characteristics, score hiring suitability, make an employment decision, save answers, schedule an interview or claim stage advancement. A spoken communication example does not certify writing ability or language proficiency.
+Each browser receives a signed synthetic applicant session. Candidates consent, skip or edit versioned questions, review a draft and submit it once to the human-review sandbox queue. Recruiters enter the separately provisioned server credential `DEMO_RECRUITER_ACCESS_TOKEN` for read-only access. Use fictional evidence. Production ATS integration and recruiter validation are pending.
 
 ## Token lifetime compatibility
 
