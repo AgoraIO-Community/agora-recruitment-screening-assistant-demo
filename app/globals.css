@@ -1209,3 +1209,14 @@ button:disabled {
     padding: 16px;
   }
 }
+
+/* Allow the sandbox grid and long identifiers to fit narrow viewports. */
+.demo-business,
+.screening-workspace,
+.screening-candidate-grid,
+.screening-recruiter-view,
+.screening-packet-list,
+.screening-workspace :is(.screening-identity-bar, .screening-identity-copy, .screening-card, .screening-section-header) {
+  min-width: 0;
+}
+.screening-workspace { overflow-wrap: anywhere; }
