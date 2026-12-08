@@ -67,6 +67,9 @@ export function ScenarioInspector({
         outcome: outcome || null,
         outcomeSource: outcome ? 'user-confirmed' : null,
         ...snapshot,
+        messages: [],
+        events: snapshot.events.map(({ id, time, kind }) => ({ id, time, kind })),
+        transcriptWithheld: true,
       };
       const url = URL.createObjectURL(
         new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),

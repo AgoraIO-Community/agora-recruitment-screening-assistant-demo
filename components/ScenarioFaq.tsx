@@ -27,7 +27,7 @@ const questions = [
   },
   {
     "question": "Will my answers be submitted or affect a hiring decision?",
-    "answer": "No. This demo has no candidate database or recruiting system. It can give a verbal recap of your answers, but cannot save or submit results, score hiring suitability, advance an application or schedule an interview. Hiring decisions remain with people."
+    "answer": "After you consent, the sandbox saves your editable draft. Review the answers and submit a versioned packet to the read-only recruiter queue. Hiring decisions remain with people."
   },
   {
     "question": "Can I change what I said?",

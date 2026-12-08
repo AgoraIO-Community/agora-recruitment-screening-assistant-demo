@@ -2,6 +2,8 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
 
+浏览器会收到带签名的模拟申请人会话。申请人可同意、跳过或修改回答，审核后提交到人工审核沙盒队列。招聘人员使用单独配置的服务端凭据 `DEMO_RECRUITER_ACCESS_TOKEN` 只读访问。请使用虚构回答。尚未连接正式 ATS。 SQLite 持久化需要单个 Node.js 24 实例和可写持久卷（`SCENARIO_DB_PATH`）。使用 `SCENARIO_TOOL_BASE_URL` 设置受信任的 HTTPS 回调来源。 Inspector 导出的诊断文件不包含面试正文。
+
 本文仅翻译文档；应用界面和语音对话仍使用英语。请使用下方英文示例试说，中文仅供理解。
 
 基于 Agora 和 Next.js 的招聘初筛语音 AI 演示。体验示例支持工程师面试、回答追问，并请助手总结你的回答。
