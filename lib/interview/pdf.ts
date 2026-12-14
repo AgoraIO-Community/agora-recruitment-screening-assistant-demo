@@ -74,6 +74,8 @@ export async function parsePdf(bytes: Buffer, timeout = 6500) {
         [
           ...sandbox.args,
           '--permission',
+          // Keep QuickJS imports on the allowlisted package paths under pnpm.
+          '--preserve-symlinks',
           ...[...packages, worker, ...assets].map((file) => '--allow-fs-read=' + file),
           '--max-old-space-size=96',
           '--wasm-max-mem-pages=2048',
