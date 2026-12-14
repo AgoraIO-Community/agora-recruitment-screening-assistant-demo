@@ -5,8 +5,8 @@ export const presentation: ScenarioPresentation = {
   "id": "08-recruitment-screening",
   "name": "Recruitment Screening Assistant",
   "purpose": "Support Engineer interview practice",
-  "summary": "Practice a structured screening conversation with follow-up questions and a verbal recap.",
-  "featuresHeading": "In this conversation",
+  "summary": "Conduct a consent-gated screening conversation with editable draft review and a read-only human recruiter queue.",
+  "featuresHeading": "In this workspace",
   "features": [
     {
       "icon": "listChecks",
@@ -27,7 +27,7 @@ export const presentation: ScenarioPresentation = {
     "Next.js"
   ],
   "startLabel": "Start screening interview",
-  "boundaryShort": "Conversation only. No candidate records, submitted results, hiring scores or decisions.",
+  "boundaryShort": "Sandbox consent-gated draft review and read-only human recruiter queue. No automated suitability scoring, trait inference, or hiring decisions.",
   "outcomes": [
     {
       "id": "helpful",

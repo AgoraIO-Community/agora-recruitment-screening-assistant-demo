@@ -2,6 +2,8 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
 
+Each browser receives a signed synthetic applicant session. Candidates consent, skip or edit versioned questions, review a draft and submit it once to the human-review sandbox queue. Recruiters enter the separately provisioned server credential `DEMO_RECRUITER_ACCESS_TOKEN` for read-only access. Use fictional evidence. Production ATS integration and recruiter validation are pending. SQLite requires a writable persistent volume for durable records (`SCENARIO_DB_PATH`). Use a single Node.js 24 instance. Set `SCENARIO_TOOL_BASE_URL` to the trusted HTTPS origin for hosted voice callbacks. Local HTTP supports the manual workspace and a conversation-only voice fallback. Inspector exports session diagnostics with interview text omitted.
+
 A recruitment screening voice AI demo built with Agora and Next.js. Try a sample Support Engineer interview, answer follow-up questions, and ask the assistant to summarize your answers.
 
 **[Try the live demo →](https://agora-recruitment-screening-assista.vercel.app/?utm_source=github&utm_medium=referral&utm_campaign=recipes_top10&utm_content=readme_live_demo_v1)**

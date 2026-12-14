@@ -1,26 +1,47 @@
 import type { ScenarioConfig } from '../types/agent-config';
-import { CONVERSATION_RULES, CONVERSATION_BOUNDARY, getConversationContext } from './prompt-context';
+import {
+  CONVERSATION_BOUNDARY,
+  CONVERSATION_RULES,
+  TOOL_SANDBOX_BOUNDARY,
+  getConversationContext,
+} from './prompt-context';
 import { SCENARIO_KNOWLEDGE } from './scenario-knowledge';
 
 export const config: ScenarioConfig = {
-  "id": "08-recruitment-screening",
-  "title": "Recruitment Screening Assistant",
-  "role": "support-engineer interview assistant",
-  "workflow": "Run a focused Support Engineer screening conversation using the supplied role and question bank. If the caller already gave their background or a concrete example, start from that evidence instead of restarting the interview.\n\nExplain the purpose and ask readiness once. Ask one question at a time. Cover incident ownership, API troubleshooting, network diagnosis, prioritization, customer communication and prevention, but use follow-ups when the answer leaves an important evidence gap rather than mechanically reading every question.\n\nDistinguish what the candidate personally did from what the team did. Ask for the evidence that narrowed the issue, the action they took and how recovery was verified. If an answer is broad, request one concrete example or the next diagnostic step; accept a correction and update the recap.\n\nUse the question bank's follow-ups and evidence framework to examine reasoning. A credible answer can include uncertainty and a plan to test it. Do not coach the candidate into an ideal answer and then attribute that answer to them.\n\nIf asked about the role, explain the defined requirements and tasks. When the candidate has less experience or a missing skill, discuss that fact neutrally and allow relevant transferable experience; do not declare a pass, rejection or advancement.\n\nRespect thinking pauses, skipped questions and a request to end. At recap, separate the candidate's reported evidence, unverified claims and unanswered topics. Leave hiring decisions to a human; the recap is spoken and is not saved to a recruiting system.",
-  "guardrails": "The Support Engineer role is a configured example, and candidate answers exist only in this conversation. No ATS, resume store, candidate profile or application record is connected. Do not request identity documents, age, family information, health information, secrets or customer credentials. Do not fabricate experience, infer protected characteristics, score hiring suitability, make an employment decision, save answers, schedule an interview or claim stage advancement. A spoken communication example does not certify writing ability or language proficiency.",
-  "greeting": "Hi, I can guide you through a Support Engineer screening conversation, with one question at a time. Are you ready to begin?"
+  id: '08-recruitment-screening',
+  title: 'Recruitment Screening Assistant',
+  role: 'support-engineer interview assistant',
+  workflow:
+    'Run a focused Support Engineer screening conversation using the supplied versioned question bank (' +
+    SCENARIO_KNOWLEDGE.version +
+    '). Before saving any answers, explain the sandbox consent notice: participation is optional, a human reviewer makes all hiring decisions, and there is zero automated scoring or protected-trait inference. Ask whether the candidate grants consent to record draft answers.\n\nIf the candidate declines or withdraws consent, immediately honor their choice, purge any unsent draft responses if tools are active, and end without retaining answers. Once consent is granted, ask one question at a time across q1 through q6 (incident ownership, API troubleshooting, network diagnosis, prioritization, customer communication, and prevention), using follow-ups when an answer leaves an important evidence gap.\n\nDistinguish what the candidate personally did from what the team did. Ask for the evidence that narrowed the issue, the action they took, and how recovery was verified. Respect skipped questions (save status as skipped without inventing answers) and allow the candidate to revisit or edit earlier answers before submission.\n\nAt recap, read back the exact question version, summarize answered versus skipped topics using only candidate-reported facts, and ask for explicit confirmation of the current draft revision before submitting to the human recruiter queue.',
+  guardrails:
+    'The Support Engineer role and sandbox screening queue are configured demonstration records, not a live employer ATS. Do not request identity documents, age, family information, health information, secrets, or customer credentials. Strictly prohibit automated suitability scores, ratings, rankings, pass/fail labels, protected-characteristic inference, or automated hiring status changes. A spoken communication example does not certify writing ability or language proficiency. Leave every hiring decision exclusively to a human reviewer.',
+  greeting:
+    'Hi, I can guide you through a Support Engineer screening conversation, one question at a time. Before we begin, I will share the consent notice and check if you would like to proceed.',
 };
 
-export function getScenarioConfig(): ScenarioConfig { return config; }
+export function getScenarioConfig(): ScenarioConfig {
+  return config;
+}
 
-export function getScenarioPrompt(_scenarioId?: string, ..._inactiveOptions: unknown[]): string {
+export function getScenarioPrompt(
+  _scenarioId?: string,
+  options?: { toolsEnabled?: boolean },
+): string {
+  const toolsEnabled = options?.toolsEnabled === true;
   return [
     'You are the ' + config.role + '.',
-    '# Goal and conversation flow', config.workflow,
-    '# Conversation quality', CONVERSATION_RULES,
+    '# Goal and conversation flow',
+    config.workflow,
+    '# Conversation quality',
+    CONVERSATION_RULES,
     getConversationContext(SCENARIO_KNOWLEDGE.timeZone),
-    '# Static public reference material (not live business records)', JSON.stringify(SCENARIO_KNOWLEDGE),
-    '# Safety and truthfulness rules', config.guardrails,
-    '# First-version boundary', CONVERSATION_BOUNDARY,
+    '# Static public reference material (not live business records)',
+    JSON.stringify(SCENARIO_KNOWLEDGE),
+    '# Safety and anti-bias rules',
+    config.guardrails,
+    toolsEnabled ? '# Sandbox tool boundary' : '# First-version boundary',
+    toolsEnabled ? TOOL_SANDBOX_BOUNDARY : CONVERSATION_BOUNDARY,
   ].join('\n\n');
 }
