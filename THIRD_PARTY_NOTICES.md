@@ -15,3 +15,9 @@ The feedback form, voice dock and dialog themes use Agent UI revision `87f2dd6`.
 ## Typography
 
 The interface uses the installed Helvetica Neue font when available, followed by the browser’s sans-serif fallback. This repository does not bundle or download font files. Rendering can vary by operating system.
+
+## Interview intake
+
+The worker uses [EmbedPDF PDFium](https://github.com/embedpdf/embed-pdf-viewer/tree/main/packages/pdfium) (MIT) and the [PDFium](https://pdfium.googlesource.com/pdfium/+/refs/heads/main/LICENSE) WebAssembly renderer, together with [pdf-lib](https://github.com/Hopding/pdf-lib) (MIT). Keep the upstream notices and licenses with redistributed dependencies. [htmlparser2](https://github.com/fb55/htmlparser2) (MIT) parses public posting markup. [Zod](https://github.com/colinhacks/zod) (MIT) validates interview data.
+
+The structure checker runs in [QuickJS for WebAssembly](https://github.com/justjake/quickjs-emscripten) (MIT), using the synchronous single-file runtime and matching FFI types. Retain the [QuickJS notices](https://bellard.org/quickjs/) in redistributed dependencies.

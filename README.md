@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
 
-A recruitment screening voice AI demo built with Agora and Next.js. Try a sample Support Engineer interview, answer follow-up questions, and ask the assistant to summarize your answers.
+Practice a browser voice interview with an Agora job posting and a fictional or candidate-reviewed profile. The public demo and published creator may differ from this checkout.
 
 **[Try the live demo →](https://agora-recruitment-screening-assista.vercel.app/?utm_source=github&utm_medium=referral&utm_campaign=recipes_top10&utm_content=readme_live_demo_v1)**
 
@@ -21,10 +21,10 @@ A recruitment screening voice AI demo built with Agora and Next.js. Try a sample
 
 ## Features
 
-- **Role-specific questions:** discuss incident ownership, API troubleshooting, networks, prioritization, and customer communication.
-- **Evidence-based follow-ups:** explain what you personally observed, changed, and verified in an incident.
-- **Flexible answers:** correct a detail, skip a question, or ask to end the interview.
-- **Interview recap:** ask for a summary of your examples and topics still unanswered.
+- Choose a role from the [public Rippling board](https://ats.rippling.com/agora/jobs). Check the source and fetch time. Refresh stale content before starting.
+- Review a fictional profile, paste anonymized experience or upload a text PDF including a LinkedIn export. Correct and recheck the extracted fields.
+- Discuss your own examples, skip or repeat questions, ask about posted responsibilities and stop at any time.
+- Review factual notes and unanswered topics, correct them, confirm and download a local JSON copy. No hiring decisions, scoring, submissions or candidate database.
 - **Voice and transcript:** answer aloud and review the recognized exchange in text.
 - **Feedback:** after a call, tell us how it went and what you want to build. If the demo is not your use case, choose **Don't see your use case?** under the start button. For a self-hosted demo, configure delivery in `lib/submit-feedback.ts` to collect responses.
 
@@ -73,6 +73,10 @@ Create or select a project in [Agora Console](https://console.agora.io/). Open *
 ```dotenv
 NEXT_PUBLIC_AGORA_APP_ID=your_agora_app_id
 NEXT_AGORA_APP_CERTIFICATE=your_agora_app_certificate
+INTERVIEW_TOOL_ORIGIN=
+AGORA_CUSTOMER_ID=
+AGORA_CUSTOMER_SECRET=
+INTERVIEW_SIGNING_SECRET=
 ```
 
 You don’t need separate API keys for the default speech and language models. Put the App Certificate in `.env.local` and never expose it in browser code.
@@ -83,12 +87,20 @@ See [env.local.example](env.local.example) for the configuration template.
 
 ```bash
 pnpm run doctor
-pnpm run dev
+pnpm run dev --port 3212
 ```
 
-Open [http://localhost:3000](http://localhost:3000), choose **Start screening interview**, and allow microphone access. Ask the assistant to summarize the conversation if needed, then click the hang-up button (**End session**).
+The first two values enable voice. Enable Signaling as well as Conversational AI. For Agent-driven topics, notes and voice stop requests, set the three server-only callback values. Use a public HTTPS origin such as `https://interview.example.com` without a trailing slash and Agora REST Customer ID and Secret. The Agent must be able to reach `/api/interview-tool`. Localhost alone cannot receive hosted callbacks. With these settings absent, use a spoken recap, automatic local transcript draft and the end button. Optional `INTERVIEW_SIGNING_SECRET` should be a shared high-entropy secret of at least 32 bytes. The default derives signing from the server certificate. Never put server secrets in public variables.
+
+Open http://localhost:3212, check the posting and candidate details, confirm your review and consent, then choose **Start screening interview** and allow the microphone.
 
 Each session ends automatically after 10 minutes; choose Start again to continue.
+
+Only unresolved role questions belong in recruiter follow-up. Review the draft for missed answers and skips. A mixed turn can include a topic change alongside an example because evidence preserves the full quote.
+
+Published pay is shown by location when provided. Check extracted lines and omission counts after intake. Simple web and email link annotations are stripped without visiting their targets. A skipped question can be linked to a later answer or reopened. The browser uses whole candidate turns for draft evidence, labels your edits and requests a new draft with two minutes left. **Sync topic** requests current progress and notes after missing messages.
+
+Vercel runs intake, invite, tools and stop on independent Node 24 functions. Keep the signing key or App Certificate consistent across instances. The project must permit Agora Agent list queries by channel. A callback requires one running Agent. The browser ignores duplicate operation IDs. PDF parsing stays on the server in WebAssembly sandboxes. Self-hosted deployments also use macOS sandbox-exec or Linux seccomp with a C compiler and headers at install time. If processing fails, paste work experience or use Sample.
 
 <a id="deployment"></a>
 
@@ -104,58 +116,31 @@ The maintained Community demo uses GitHub Actions for production deployment afte
 
 ## How It Works
 
-1. **Start the interview:** Choose **Start screening interview** and allow microphone access.
-2. **Share your experience:** Describe your background and a concrete support engineering example.
-3. **Answer follow-ups:** Explain what you observed, did, and verified.
-4. **Review the recap:** Ask for a summary, correct an answer, or end the interview.
 
-### Architecture
+1. Only public job data enters a five-minute process cache. A closed or changed posting requires a new selection or review. A running interview uses its original version.
+2. The server processes documents in a disposable worker. The browser keeps the profile in memory. Review expires after 15 minutes. Only approved fields and job facts are shared with Agora and the configured model services at startup. Audio and transcripts are processed by providers with their own retention policies.
+3. Speak in English. Try “I helped six customer teams get started.” Ask about a requirement. Missing details go to a recruiter for clarification by you. The demo sends no messages.
+4. Choose **Request notes** for delivery or re-delivery during the call. Compare against the transcript. Confirm locally, then download or clear. Ending keeps the last transcript and review on the page. Reload or clear removes them. Downloads are separate.
 
-```mermaid
-flowchart TB
-  Browser[Browser voice workspace] <-->|Audio over RTC| Agent[Agora voice AI Agent]
-  Agent -->|Transcript and events over RTM| Browser
-  Browser -->|Start and stop requests| Server[Next.js server]
-  Server -->|RTC and RTM tokens| Browser
-  Server -->|Start and stop| Agent
-  Reference[Bundled scenario reference] -->|Prompt context| Server
-```
-
-Next.js issues browser tokens and supplies the scenario instructions when starting the Agora Agent. Conversation behavior is prompt-driven; no live business system is connected. See [ARCHITECTURE.md](ARCHITECTURE.md) for details.
+[ARCHITECTURE.md](ARCHITECTURE.md) · [RECIPE.md](RECIPE.md)
 
 <a id="faq-and-limitations"></a>
 
 ## FAQ
 
-### Do I need an applicant-tracking system to try this demo?
+### Which files work?
 
-No. The demo includes an example Support Engineer role and interview questions.
+Use a text PDF up to 4.5 MB on Vercel or 5 MB when self-hosted, 10 pages and 30,000 characters. A [LinkedIn desktop export](https://www.linkedin.com/help/linkedin/answer/a541960/) can work if it passes the same checks. Scans, encrypted PDFs, unsupported actions, unsupported layouts and suspected instructions can be rejected. Paste visible experience or choose Sample. No URL scraping, OCR or DOCX. A rejection says nothing about candidate suitability.
 
-### How should I start the interview?
+### Why is a feature unavailable?
 
-Say you are ready and describe your support engineering experience. Use a concrete incident: what you observed, what you personally did, and how you checked the result. You can use an explicitly hypothetical example for practice.
-
-### Can I skip a question or correct an answer?
-
-Yes. Tell the assistant you want to skip, pause, correct an earlier detail, or stop. Ask for a recap of the examples you gave and topics left unanswered. The recap is not a hiring score or decision.
-
-### Why can’t I start a voice session?
-
-Check browser microphone permission, the selected input device, and your Agora App ID, App Certificate, and Conversational AI access. Use localhost or HTTPS. Run `pnpm run doctor` for local configuration checks, then use the page’s error message to guide a retry.
-
-### Can I save a copy of the conversation?
-
-Yes. Open Inspector and select **Export session evidence** to download the current or latest call as JSON. Export it before starting another call or refreshing the page.
+Check the posting, approval, microphone, HTTPS or localhost, project access and `pnpm run doctor`. Public board availability can change. Use a Node.js runtime with child processes and WASM. Hosting request limits may be lower. Inspector can export separate session evidence with captions. Keep all exports private.
 
 <a id="customize"></a>
 
-### How do I make this demo more realistic?
+### Customize and test
 
-Connect your own knowledge base and business services using [RAG](https://docs.agora.io/en/ai/build/custom-model-integration/custom-llm), [tool calling](https://docs.agora.io/en/ai/build/tools/custom-tools), or [MCP](https://docs.agora.io/en/ai/build/tools/mcp-tools). When adding tools, set `advancedFeatures.enable_tools` to `true` in [Agent setup](app/api/invite-agent/route.ts).
-
-### How do I adapt this demo to my own use case?
-
-Customize the agent’s prompt, business tools, and interface for your scenario.
+Edit `lib/agent-config.ts` for questions and `lib/presentation.ts` for UI copy. Keep permission checks on the server. Run `pnpm run verify` and, separately, `pnpm run verify:docker`. With Chrome installed, run `node scripts/browser-interview.mjs` against the local development server. The browser test uses public roles, fictional profiles and simulated SDKs. Verify real voice and callbacks separately.
 
 ## License and Attribution
 

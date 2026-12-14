@@ -209,19 +209,9 @@ button:disabled {
   gap: 12px;
   margin-top: 20px;
 }
-.demo-session-ended .demo-conversation,
-.demo-session-ended .ag-transcript,
-.demo-session-ended [data-slot='message-scroller'] {
-  height: auto;
-}
 .demo-session-ended .ag-transcript,
 .demo-session-ended [data-slot='message-scroller-content'] {
   padding-bottom: 0;
-}
-.demo-session-ended [data-slot='message-scroller-viewport'] {
-  height: auto;
-  max-height: max(160px, calc(var(--demo-session-height) - 160px));
-  contain: none;
 }
 .demo-build-dialog {
   max-width: 780px;

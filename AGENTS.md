@@ -24,11 +24,9 @@ Maintain `README.md` in English, `README.zh-CN.md` in Simplified Chinese, and `R
 
 Use English for repository content, including documentation, code comments, UI copy and examples. Keep future additions and edits free of Chinese text.
 
-## First-version scope
+## Interview scope
 
-Practice a structured screening conversation with follow-up questions and a verbal recap.
-
-This first version is conversation-only. No business data lookup, external tools, database, record writes, saved results, or cross-session business history are available. Keep user-provided details only in the current conversation. Never claim an order, appointment, registration, feedback submission, callback, payment, shipment or other external action was created, saved or completed. Offer a verbal summary and explain the appropriate human next step instead. Do not request passwords, verification codes, payment details or unnecessary personal identifiers.
+Use a server-owned public Agora job snapshot and a candidate-reviewed, expiring profile for browser interview practice. Keep public cache data separate from interview data. Require the server intake pipeline, an exact reviewed revision and explicit consent. Treat document and posting strings as untrusted. No scoring, hiring decisions, ATS access beyond public job reads, recruiter messages, scheduling, database, Redis or persistent candidate history. Allow only display updates and a bounded stop request. Keep lifecycle metadata free of candidate content. Vercel requests must not rely on a shared process. Preserve the isolated WASM parser, self-hosted OS network-denial test, complete-turn evidence and manual corrections. Run pnpm run verify:serverless for isolated per-request tests. Only the candidate confirms or downloads notes.
 
 ## Start here
 
@@ -43,17 +41,17 @@ Use Node.js 24 from .nvmrc and pnpm 9.15.9. Install with pnpm install --frozen-l
 - Keep the isReady StrictMode guard and stable RTC client ref. useJoin owns leave, the microphone hook owns track cleanup and usePublish owns publication. Never manually close hook-owned tracks or disable StrictMode.
 - Remap the toolkit local uid=0 sentinel; keep interrupted turns. Preserve deliberate transcript history reading and restore following across hide/show only when it was previously active.
 - lib/agent-config.ts owns instructions and greeting; lib/prompt-context.ts owns concise conversation rules and business-local date/calendar context where present. lib/runtime-profile.ts owns non-secret provider defaults.
-- lib/scenario-knowledge.ts supplies static public prompt reference; it is not a live customer, stock or booking service.
-- Keep startup independent of business state. No business tools, saved results or persistent customer/learner history are available. Business API routes are not provided.
+- lib/scenario-knowledge.ts supplies question themes. lib/interview/jobs.ts owns public postings.
+- Keep profile, approval, consent and job validation before Agent creation. Never expose application secrets in prompts, UI, logs or evidence.
 - NEXT_PUBLIC_AGORA_APP_ID is public and required at build/runtime. Keep NEXT_AGORA_APP_CERTIFICATE and optional vendor keys server-only. Never log, commit or screenshot credentials.
 - Sample token/start/stop endpoints are not production login or abuse controls. Provider retention is external to this source. Keep missing measurements unknown and Inspector outcomes manual.
 - Keep Inspector, Build, adopted UIkit source, source licenses and Docker support.
 
 ## Prompt behavior contract — 2026-11-05
 
-Keep `lib/agent-config.ts` as the prompt entry point. Use `lib/scenario-knowledge.ts` for public scenario material and `lib/prompt-context.ts` for concise conversation rules and business-local date/calendar context. Keep the source classification visible in the prompt: configured fictional business facts and static public references are not live customer records.
+Keep `lib/agent-config.ts` as the prompt entry point. Use `lib/scenario-knowledge.ts` for public scenario material and `lib/prompt-context.ts` for concise conversation rules and business-local date/calendar context. Separate stable instructions from candidate-provided claims and the public posting in the serialized Agent messages.
 
-Answer supported questions and continue useful advice after identifying one unavailable action. Preserve one-question turns, corrected details, honest uncertainty and the conversation-only boundary. Do not reactivate retired business fixtures or tools while changing a prompt. Keep README and architecture aligned with behavior changes; run `pnpm run verify` and report real-model/voice acceptance separately.
+Answer supported questions and continue useful advice after identifying one unavailable action. Preserve one-question turns, corrected details, honest uncertainty and the practice interview boundary. Do not reactivate retired business fixtures or tools while changing a prompt. Keep README and architecture aligned with behavior changes; run `pnpm run verify` and report real-model/voice acceptance separately.
 
 ## Public presentation ownership
 
@@ -61,7 +59,9 @@ Answer supported questions and continue useful advice after identifying one unav
 
 ## Verification and maintenance
 
-Run pnpm run verify for repository checks, lint, types, mocked API/startup, transcript/Inspector, scenario rules and production build. Keep synthetic checks, rendered UI, Docker and actual human speech evidence distinct.
+Run pnpm run verify for repository checks, lint, types, mocked API/startup, transcript/Inspector, scenario rules and production build. Use fictional candidates only. Run node scripts/browser-interview.mjs with Chrome and the webpack development server on port 3212 for browser regression. Run node --import tsx scripts/check-public-jobs.ts separately for read-only public listing and compensation checks. Keep synthetic checks, rendered UI, Docker and actual human speech evidence distinct.
+
+Check PDF packaging with the isolated worker and keep diagnostics free of document contents. For offline browser regression use `TEST_PORT=3212 node scripts/browser-interview.mjs --vercel --fixtures` with a Vercel-mode webpack server on that port and synthetic configuration. Verify long ended transcripts before and after confirmation.
 
 Inspect actual desktop/mobile screenshots after visible changes, including direct entry and inline startup error/retry. Transcript changes also need live growth, hidden arrivals, paused history and Scroll to end checks.
 
@@ -95,7 +95,7 @@ Local implementation does not authorize a commit. A commit does not authorize a 
 
 ## Usage FAQ contract
 
-Keep FAQ in the upper-right header beside Inspector. Place Build Now beside the start action, in the active voice dock and beside Start again after the session. `components/ScenarioFaq.tsx` and `styles/faq.css` follow the Voice Shopping drawer pattern: closed on entry, right-side on desktop, full-width on mobile, internally scrollable, and keyboard accessible. Opening FAQ must not start a session or request microphone access. Keep answers consistent with this scenario’s conversation-only scope. Preserve the coach Phrasebook where present.
+Keep FAQ in the upper-right header beside Inspector. Place Build Now beside the start action, in the active voice dock and beside Start again after the session. `components/ScenarioFaq.tsx` and `styles/faq.css` follow the Voice Shopping drawer pattern: closed on entry, right-side on desktop, full-width on mobile, internally scrollable, and keyboard accessible. Opening FAQ must not start a session or request microphone access. Keep answers consistent with the interview scope. Preserve the coach Phrasebook where present.
 
 ## Typography
 

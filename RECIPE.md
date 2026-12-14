@@ -2,62 +2,44 @@
 
 ## 1. Overview
 
-Practice a structured screening conversation with follow-up questions and a verbal recap. This first version is conversation-only. No business data lookup, external tools, database, record writes, saved results, or cross-session business history are available. Keep user-provided details only in the current conversation. Never claim an order, appointment, registration, feedback submission, callback, payment, shipment or other external action was created, saved or completed. Offer a verbal summary and explain the appropriate human next step instead. Do not request passwords, verification codes, payment details or unnecessary personal identifiers.
+Practice a ten-minute first-round voice interview for a [public Agora opening](https://ats.rippling.com/agora/jobs). Use fictional experience or review your own anonymized details. This demo never scores candidates, applies, schedules, or submits notes to a recruiter.
 
 ## 2. Try the Demo
 
-Run the app using [local setup](README.md#run-it). Choose `Start screening interview`, allow microphone access and try:
-
-- I am ready to discuss my support engineering experience.
-- Please summarize the examples I shared before we finish.
-
-Ask for a verbal recap before ending. Only the current page retains the transcript and session diagnostics; no business record is created.
+Open the [local page](README.md#run-it), choose a role and check the sample. Confirm your details and agree to voice processing. Choose **Start screening interview** and grant microphone access. Try “I introduced a setup guide for six pilot teams.” Then ask “Which responsibilities in the posting relate to my example?” Skip a question, request notes and correct a detail before confirming and downloading.
 
 ## 3. Architecture & Tech Stack
 
-The browser uses Agora RTC for audio and RTM for transcript and Agent events. Next.js only signs credentials and starts/stops the managed Agent. No business session, data API, local file store or persistent application database is required. Native Node.js, Docker and a Next.js-compatible serverless deployment use the same conversation flow. Actual hosted voice acceptance remains a separate check.
-
-Next.js 16, React 19, TypeScript, agora-agents, Agora RTC/RTM and the adopted agent-ui components provide the existing voice lifecycle.
+Next.js 16 and React 19 use the adopted UIkit, Agora RTC, RTM and Agents SDK. Deepgram, OpenAI and MiniMax provide the default managed pipeline. A read-only public adapter, isolated PDFium worker and signed capabilities support transient state without Redis or a database.
 
 ## 4. Prerequisites & Configuration
 
-Use Node.js 24, pnpm 9.15.9 and an Agora project with RTC, Signaling and Conversational AI. Configure `env.local.example` in `.env.local`.
-
-| Variable | Required | Exposure |
-| --- | --- | --- |
-| `NEXT_PUBLIC_AGORA_APP_ID` | Yes | Public; build and runtime |
-| `NEXT_AGORA_APP_CERTIFICATE` | Yes | Server runtime only |
-
-The default managed pipeline needs no vendor key. Business-tool origins and business-storage variables are not used.
+Use Node.js 24 and pnpm 9.15.9. Copy env.local.example to .env.local only when absent. Configure NEXT_PUBLIC_AGORA_APP_ID for build/runtime and NEXT_AGORA_APP_CERTIFICATE on the server. The Agora project needs RTC, Signaling and Conversational AI. Vercel uses signed scopes and live Agora channel status across instances. Enable Agent list queries. PDFs run in server-side WebAssembly sandboxes (4.5 MB on Vercel, 5 MB when self-hosted). Self-hosting adds macOS sandbox-exec or a Linux seccomp launcher built with cc and Linux headers. Optional INTERVIEW_TOOL_ORIGIN, AGORA_CUSTOMER_ID and AGORA_CUSTOMER_SECRET enable RTM callbacks. Keep these settings server-only. See [configuration](README.md#run-locally).
 
 ## 5. Quick Start
 
 ~~~bash
 pnpm install --frozen-lockfile
 pnpm run doctor
-pnpm run dev
+pnpm run dev --port 3212
 ~~~
 
-Create .env.local from env.local.example only when absent, fill the two required values, and open http://localhost:3000. Keep existing credentials when reusing a checkout.
+Open http://localhost:3212. Loading the page only retrieves jobs and the fictional profile.
 
 ## 6. How It Works
 
-The start action requests a combined RTC/RTM token and starts the managed Agent with only requester_id and channel_name. The assistant follows lib/agent-config.ts. No business session is created before voice startup, and legacy tool environment variables cannot enable business operations.
+Check unresolved role questions and skipped interview questions separately. Review whole-turn quotations before confirming.
 
-See [current capabilities](README.md#what-you-can-do) for the conversation boundary and [verification guidance](AGENTS.md#verification-and-maintenance) for checks.
-
-Each session ends automatically after 10 minutes; choose Start again to continue.
+The server validates pasted text or text PDFs, checks edits and issues an expiring review. Only a confirmed revision and the selected job version enter the Agent context. Ask one question at a time and follow the candidate’s actual statements. Agent tools can show topics and a factual draft or request stop. Request re-delivery during the call. Completed turns provide a local draft even without callbacks. Review linked skipped questions, source turns and published compensation by location. Sync topic requests refreshed progress and notes after missed updates. Confirm locally to end the session. Download before clearing or reloading. Provider retention is separate.
 
 ## 7. Customize for Your Business
 
-Edit lib/agent-config.ts for the role, workflow, greeting and static public reference material. Edit lib/presentation.ts for the scenario entry and visible identity. Keep lib/runtime-profile.ts aligned with the invite route. Adding business integrations is outside this first version.
+Edit lib/agent-config.ts and lib/scenario-knowledge.ts for the interview flow. Keep the data boundary, permissions and [architecture](ARCHITECTURE.md) intact. Only public job data is cached. There is no private ATS connection.
 
 ## 8. Deployment & Validation
 
-Follow [deployment instructions](README.md#deployment). Run pnpm run verify; run pnpm run verify:docker separately when checking the container. Supply the public App ID at build and runtime and keep the App Certificate server-only.
-
-Mocked startup and build checks do not establish real speech quality or hosted connectivity. Verify actual two-way speech, transcript, interruptions, error handling and clean stop with real project credentials.
+See [deployment instructions](README.md#deployment). Run pnpm run verify and optionally pnpm run verify:docker. For local Chrome regression use node scripts/browser-interview.mjs with the development server running. Check actual speech, hosted callbacks and RTM receipt separately using fictional data only.
 
 ## Usage FAQ
 
-Choose FAQ in the header to read scenario-specific usage answers in a right-side drawer. It is available before starting a conversation and does not start a session.
+FAQ, Inspector and Build open on request. For scans, encrypted documents, unsupported actions or uncertain visibility, paste work details or use Sample. The official posting link opens independently.

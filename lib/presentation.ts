@@ -4,8 +4,8 @@ export type { ScenarioPresentation } from '@/types/presentation';
 export const presentation: ScenarioPresentation = {
   "id": "08-recruitment-screening",
   "name": "Recruitment Screening Assistant",
-  "purpose": "Support Engineer interview practice",
-  "summary": "Practice a structured screening conversation with follow-up questions and a verbal recap.",
+  "purpose": "First-round voice interview practice",
+  "summary": "Practice a 10-minute voice interview for an Agora opening. Review and download your notes when you finish.",
   "featuresHeading": "In this conversation",
   "features": [
     {
@@ -18,7 +18,7 @@ export const presentation: ScenarioPresentation = {
     },
     {
       "icon": "clipboardList",
-      "title": "Verbal evidence recap"
+      "title": "Editable interview summary"
     }
   ],
   "builtWith": [
@@ -27,7 +27,7 @@ export const presentation: ScenarioPresentation = {
     "Next.js"
   ],
   "startLabel": "Start screening interview",
-  "boundaryShort": "Conversation only. No candidate records, submitted results, hiring scores or decisions.",
+  "boundaryShort": "Practice only. No candidate records, submitted results, hiring scores or decisions.",
   "outcomes": [
     {
       "id": "helpful",

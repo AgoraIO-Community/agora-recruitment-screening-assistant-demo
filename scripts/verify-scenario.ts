@@ -7,9 +7,13 @@ assert.equal(config.id, "08-recruitment-screening");
 assert.equal(getScenarioPresentation().id, config.id);
 for (const key of ['role', 'workflow', 'guardrails', 'greeting'] as const) assert.ok(config[key]);
 assert.match(getScenarioPrompt(), /# Goal and conversation flow/);
-assert.match(getScenarioPrompt(), /# First-version boundary/);
-assert.match(getScenarioPrompt(), /No business data lookup/);
+assert.match(getScenarioPrompt(), /Practice only/);
+assert.match(getScenarioPrompt(), /Never score/);
 assert.doesNotMatch(getScenarioPrompt(), /AG-100[123]|patient-alex|AST-R3001|travelerKey|participantId/);
+assert.match(getScenarioPrompt(true), /present_interview_summary/);
+assert.doesNotMatch(getScenarioPrompt(), /present_interview_summary/);
+assert.match(getScenarioPrompt(), /one question at a time/);
+assert.match(getScenarioPrompt(), /skip stays unanswered/);
 console.log('Scenario conversation contract passed: ' + config.id);
 
 // Calendar regressions: U.S. dates can differ from UTC and offsets change with DST.

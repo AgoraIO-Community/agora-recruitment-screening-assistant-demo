@@ -2,7 +2,8 @@ FROM node:24-alpine AS deps
 WORKDIR /app
 RUN npm install -g pnpm@9.15.9
 COPY package.json pnpm-lock.yaml ./
-COPY scripts/record-install-time.mjs ./scripts/
+RUN apk add --no-cache gcc musl-dev linux-headers
+COPY scripts/record-install-time.mjs scripts/build-pdf-sandbox.mjs scripts/pdf-sandbox.c ./scripts/
 RUN CI=true pnpm install --frozen-lockfile
 
 FROM node:24-alpine AS build
@@ -25,6 +26,7 @@ RUN addgroup --system --gid 1001 nodejs && adduser --system --uid 1001 nextjs
 COPY --from=build --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=build --chown=nextjs:nodejs /app/.next/static ./.next/static
 COPY --from=build --chown=nextjs:nodejs /app/public ./public
+COPY --from=deps --chmod=755 /app/node_modules/interview-pdf-sandbox ./node_modules/interview-pdf-sandbox
 USER nextjs
 EXPOSE 3000
 CMD ["node", "server.js"]
