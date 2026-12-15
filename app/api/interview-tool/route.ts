@@ -1,3 +1,4 @@
+import { isAgentUid } from '@/lib/agora';
 import { cloudDelivery } from '@/lib/interview/cloud-session';
 import { serverless } from '@/lib/interview/runtime';
 import { beginDelivery } from '@/lib/interview/session';
@@ -9,6 +10,7 @@ import { readJson, reply, verify } from '@/lib/interview/security';
 const scope = z.strictObject({
   session: z.string().uuid(),
   channel: z.string().min(1).max(64),
+  agentUid: z.string().refine(isAgentUid),
   deliveryKey: z.string().length(44),
   name: z.enum(['show_interview_progress', 'present_interview_summary', 'stop_interview']),
 });
@@ -25,7 +27,7 @@ export async function POST(request: Request) {
   try {
     const auth = request.headers.get('authorization');
     if (!auth?.startsWith('Bearer ')) throw Error();
-    const { name, channel, deliveryKey, session } = verify(auth.slice(7), 'tool', scope);
+    const { name, channel, agentUid, deliveryKey, session } = verify(auth.slice(7), 'tool', scope);
     checkedName = name;
     phase = 'arguments';
     const data = events[name].parse(await readJson(request, 12000));
@@ -46,7 +48,7 @@ export async function POST(request: Request) {
     phase = 'lifecycle';
     if (serverless()) {
       try {
-        delivery = await cloudDelivery(session, channel, name + ':' + operation);
+        delivery = await cloudDelivery(session, channel, agentUid, name + ':' + operation);
       } catch {
         return reply({ status: 'state_unavailable', submitted: false }, 503);
       }

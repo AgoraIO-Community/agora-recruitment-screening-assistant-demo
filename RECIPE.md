@@ -28,7 +28,7 @@ Open http://localhost:3212. Loading the page only retrieves jobs and the fiction
 
 ## 6. How It Works
 
-Check unresolved role questions and skipped interview questions separately. Review whole-turn quotations before confirming.
+Review skipped interview questions separately from the candidate's unresolved role questions. If the interviewer is interrupted before a complete question appears, Skip moves on without saving a fragment. Check whole-turn quotations before confirming.
 
 The server validates pasted text or text PDFs, checks edits and issues an expiring review. Only a confirmed revision and the selected job version enter the Agent context. Ask one question at a time and follow the candidate’s actual statements. Agent tools can show topics and a factual draft or request stop. Request re-delivery during the call. Completed turns provide a local draft even without callbacks. Review linked skipped questions, source turns and published compensation by location. Sync topic requests refreshed progress and notes after missed updates. Confirm locally to end the session. Download before clearing or reloading. Provider retention is separate.
 

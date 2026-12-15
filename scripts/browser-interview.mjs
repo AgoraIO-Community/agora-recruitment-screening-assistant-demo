@@ -17,14 +17,21 @@ const key = randomBytes(32);
 const modules = {
   'agora-rtm': `
     class RTM {
-      constructor(){ window.events=[];window.links=[];window.commands=[]; }
-      async login(){} async subscribe(){} async logout(){}
+      constructor(){
+        window.events=[]; window.links=[]; window.commands=[]; window.subscriptions=[];
+      }
+      async login(){}
+      async subscribe(channel){
+        window.subscriptions.push(channel);
+        if (window.failSubscribe) throw Error('Simulated subscription failure');
+      }
+      async logout(){}
       addEventListener(name,handler){ (name==='message'?window.events:window.links).push(handler); }
       removeEventListener(_,handler){ window.events=window.events.filter(fn=>fn!==handler);window.links=window.links.filter(fn=>fn!==handler); }
     }
     module.exports={__esModule:true,default:{RTM},RTM};`,
   'agora-rtc-react': `
-    const client={uid:4321},users=[{uid:123456}],track={getVolumeLevel:()=>0,getTrackLabel:()=>'',setEnabled:async()=>{}};
+    const client={uid:4321},users=[{get uid(){return Number(window.agentUid)}}],track={getVolumeLevel:()=>0,getTrackLabel:()=>'',setEnabled:async()=>{}};
     module.exports={__esModule:true,default:{createClient:()=>client,getMicrophones:async()=>[]},
       AgoraRTCProvider:({children})=>children,useJoin:(_,ready)=>({isConnected:ready}),
       useRTCClient:()=>client,useLocalMicrophoneTrack:ready=>({localMicrophoneTrack:ready?track:null}),
@@ -32,7 +39,8 @@ const modules = {
       useClientEvent:(_,event,handler)=>{if(event==='connection-state-change')window.connect=()=>handler('CONNECTED')}};`,
   'agora-agent-client-toolkit': `
     const api={on:(event,handler)=>{ if(event==='TRANSCRIPT_UPDATED')window.transcript=handler; },
-      unsubscribe(){},destroy(){},subscribeMessage(){window.connect()},sendText:async(_,msg)=>window.commands.push(msg.text)};
+      unsubscribe(){},destroy(){},subscribeMessage(){window.connect()},
+      sendText:async(uid,msg)=>window.commands.push({uid,text:msg.text})};
     const values=new Proxy({},{get:(_,key)=>key});
     module.exports={__esModule:true,AgoraVoiceAI:{init:async()=>api,getInstance:()=>api},
       AgoraVoiceAIEvents:values, AgentState:values,TranscriptHelperMode:values,MessageSalStatus:values,
@@ -45,6 +53,7 @@ async function run(browser, width, height, label) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message.slice(0, 120)));
   let tools = true;
+  let agentUid;
   let starts = 0,
     stops = 0,
     board = 'live';
@@ -86,9 +95,12 @@ async function run(browser, width, height, label) {
     if (url.pathname === '/api/invite-agent') {
       const req = route.request().postDataJSON();
       assert.ok(req.approval && req.job.hash && req.consent);
+      agentUid = String(10_000_000 + width * 10 + starts);
+      await page.evaluate((uid) => { window.agentUid = uid; }, agentUid);
       return route.fulfill({
         json: {
           agent_id: 'fixture',
+          agent_uid: agentUid,
           stop: 'local',
           deliveryKey: tools ? key.toString('base64') : '',
         },
@@ -267,17 +279,39 @@ async function run(browser, width, height, label) {
     await click('Retry interview');
     await page.waitForFunction(() => typeof window.transcript === 'function');
     const messages = [
-      { uid: '123456', turn_id: 1, status: 1, text: 'How did you improve onboarding?' },
+      { uid: agentUid, turn_id: 1, status: 1, text: 'How did you improve onboarding?' },
       { uid: '0', turn_id: 1, status: 1, text: 'I introduced a test plan.' },
-      { uid: '123456', turn_id: 2, status: 0, text: 'Which' },
+      { uid: agentUid, turn_id: 2, status: 0, text: 'Which' },
     ];
     const captions = async () => page.evaluate((data) => window.transcript(data), messages);
     await captions();
     await show('Which');
-    messages[2].text = 'Which outcome did you observe?';
+    await click('Skip');
+    await show('No complete question');
+    assert.equal(await field('Skipped or unanswered').inputValue(), '');
+    messages[2].text = 'That sounds impressive! So,';
     messages[2].status = 2;
     await captions();
+    await show('That sounds impressive! So,');
+    await click('Skip');
+    await page.waitForFunction(() => window.commands.length === 2);
+    assert.deepEqual(await page.evaluate(() => window.commands.map(c => c.text)), [
+      'Please move to the next question.',
+      'Please move to the next question.',
+    ]);
+    messages[2].text = 'That sounds impressive!';
+    messages.push({ uid: '0', turn_id: 2, status: 1, text: 'Please move to the next question.' });
+    await captions();
+    await show('Please move to the next question.');
+    assert.equal(await field('Skipped or unanswered').inputValue(), '');
+    assert.equal(await page.getByRole('combobox', { name: /Later answer/ }).count(), 0);
+    await shot('skip-fragment');
+    messages.push({ uid: agentUid, turn_id: 3, status: 1, text: 'Which outcome did you observe?' });
+    await captions();
     await show('Which outcome');
+    await click('Skip');
+    await show('Skip requested');
+    assert.equal(await field('Skipped or unanswered').inputValue(), 'Which outcome did you observe?');
     await push('show_interview_progress', { topic: 'Experience', skipped: '' });
     await show('· Experience');
     await shot('live');
@@ -320,10 +354,8 @@ async function run(browser, width, height, label) {
     assert.ok(
       await viewport.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight < 5),
     );
-    messages.splice(4);
+    messages.splice(6);
     await captions();
-    await click('Skip');
-    await show('Skip requested');
     const later = page.getByRole('combobox', { name: /Later answer/ });
     await later.selectOption({ index: 1 });
     assert.equal(await field('Skipped or unanswered').inputValue(), '');
@@ -348,16 +380,40 @@ async function run(browser, width, height, label) {
     assert.match(await field('Skipped or unanswered').inputValue(), /Which outcome/);
     await push('show_interview_progress', { topic: 'Role questions', skipped: '' }, 5);
     if (cloud) await click('Sync topic');
-    await page.waitForFunction(() => window.commands.some((s) => s.startsWith('Sync interview')));
+    await page.waitForFunction(() => window.commands.some((s) => s.text.startsWith('Sync interview')));
     await push('show_interview_progress', { topic: 'Logistics', skipped: '' }, 3);
     await push('show_interview_progress', { topic: 'Experience', skipped: '' }, 5);
     await show('· Role questions');
-    const count = await page.evaluate(() => window.commands.length);
+    const sent = await page.evaluate(() => window.commands);
+    assert.deepEqual(sent.map(c => c.uid), Array(6).fill(agentUid));
+    const count = sent.length;
     await page.evaluate(() => window.links.forEach((f) => f({ currentState: 'SUSPENDED' })));
     await show('Reconnecting.');
     await shot('reconnecting');
-    await page.evaluate(() => window.links.forEach((f) => f({ currentState: 'CONNECTED' })));
+    await page.evaluate(() => window.links.forEach((f) =>
+      f({ currentState: 'CONNECTED', isResumed: false, unrestoredChannels: [] })));
     await page.waitForFunction((n) => window.commands.length > n, count);
+    assert.deepEqual(await page.evaluate(() => window.subscriptions), ['fixture', 'fixture']);
+    assert.equal(await page.evaluate(() => window.commands.at(-1).uid), agentUid);
+    await page.evaluate(() => {
+      window.failSubscribe = true;
+      window.links.forEach((f) => {
+        f({ currentState: 'DISCONNECTED' });
+        f({ currentState: 'CONNECTED', isResumed: true, unrestoredChannels: ['fixture'] });
+      });
+    });
+    await show('Could not reach the assistant');
+    assert.equal(await page.evaluate(() => window.commands.length), count + 1);
+    await page.evaluate(() => { window.failSubscribe = false; });
+    await click('Sync topic');
+    await page.waitForFunction((n) => window.commands.length === n + 2, count);
+    assert.equal(await page.evaluate(() => window.commands.at(-1).uid), agentUid);
+    await page.evaluate(() => window.links.forEach((f) => {
+      f({ currentState: 'DISCONNECTED' });
+      f({ currentState: 'CONNECTED', isResumed: true, unrestoredChannels: ['other'] });
+    }));
+    await page.waitForFunction((n) => window.commands.length === n + 3, count);
+    assert.deepEqual(await page.evaluate(() => window.subscriptions), Array(4).fill('fixture'));
     await push('show_interview_progress', {
       topic: 'Experience',
       skipped: '',
@@ -382,6 +438,7 @@ async function run(browser, width, height, label) {
     const packet = JSON.parse(await readFile(await (await download).path(), 'utf8'));
     assert.equal(packet.notes.examples, 'I led a six-week test pilot.');
     assert.deepEqual(packet.candidateEdited, ['examples']);
+    assert.equal(packet.notes.unanswered, 'Which outcome did you observe?');
     assert.ok(packet.evidence.every((e) => e.field !== 'examples'));
     assert.ok(packet.evidence.some((e) => e.field === 'unanswered' && e.speaker === 'agent'));
     assert.equal(stops, 2);
@@ -418,8 +475,9 @@ async function run(browser, width, height, label) {
       }, ms);
     await simulateTime(485000);
     await page.waitForFunction(() =>
-      window.commands.some((s) => s.startsWith('Refresh interview notes')),
+      window.commands.some((s) => s.text.startsWith('Refresh interview notes')),
     );
+    assert.equal(await page.evaluate(() => window.commands.at(-1).uid), agentUid);
     if (cloud) {
       await push('stop_interview', { reason: 'candidate_requested_stop' }, 20, 'unrelated');
       assert.equal(stops, 2);
@@ -434,19 +492,20 @@ async function run(browser, width, height, label) {
     await click('Start screening interview');
     await page.waitForFunction(() => typeof window.transcript === 'function');
     await show('Live tools unavailable');
+    for (const turn of messages) if (turn.uid !== '0') turn.uid = agentUid;
     messages.push(
-      { uid: '123456', turn_id: 31, status: 1, text: 'What interests you about this role?' },
+      { uid: agentUid, turn_id: 31, status: 1, text: 'What interests you about this role?' },
       { uid: '0', turn_id: 32, status: 1, text: 'I ran a workshop for six teams. Can we move to the experience section?' },
-      { uid: '123456', turn_id: 33, status: 1, text: 'How did you get feedback from the teams?' },
+      { uid: agentUid, turn_id: 33, status: 1, text: 'How did you get feedback from the teams?' },
       { uid: '0', turn_id: 34, status: 1, text: 'Could we skip that question? What salary range is published for Santa Clara?' },
     );
     await captions();
     await show('What salary range is published');
     await later.waitFor();
     messages.push(
-      { uid: '123456', turn_id: 35, status: 1, text: 'The published salary range is $124,500 to $160,000 per year. Shall we continue?' },
+      { uid: agentUid, turn_id: 35, status: 1, text: 'The published salary range is $124,500 to $160,000 per year. Shall we continue?' },
       { uid: '0', turn_id: 36, status: 1, text: 'Please show me my interview summary on the screen for review now. Include the question I skipped.' },
-      { uid: '123456', turn_id: 37, status: 1, text: 'You described introducing a test plan and running a hands-on workshop for six teams. Please review your examples and the skipped question on screen.' },
+      { uid: agentUid, turn_id: 37, status: 1, text: 'You described introducing a test plan and running a hands-on workshop for six teams. Please review your examples and the skipped question on screen.' },
       { uid: '0', turn_id: 38, status: 1, text: 'Thank you. Please stop this interview now and end our voice session.' },
     );
     await captions();

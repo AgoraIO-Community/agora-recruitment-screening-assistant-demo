@@ -21,11 +21,13 @@ const job = {
   },
 };
 const self = fileURLToPath(import.meta.url);
+const { AccessToken2 } = createRequire(self)('agora-token/src/AccessToken2');
 
-async function worker({ route, body, headers, provider, mode, bundle, channel }) {
+async function worker({ route, body, headers, provider, mode, bundle, channel, experience }) {
   let publish,
     tools,
     agentName,
+    lookupUid,
     lookups = 0;
   const url = 'http://localhost/api/' + route;
   const endpoint = route.split('?')[0];
@@ -42,7 +44,15 @@ async function worker({ route, body, headers, provider, mode, bundle, channel })
       assert.equal(req.cache, 'no-store');
       assert.equal(searchParams.get('channel'), channel);
       assert.equal(searchParams.get('limit'), '2');
-      assert.ok(req.headers.get('authorization')?.startsWith('agora token='));
+      const auth = req.headers.get('authorization');
+      assert.ok(auth?.startsWith('agora token='));
+      const token = new AccessToken2();
+      assert.ok(token.from_string(auth.slice('agora token='.length)));
+      assert.ok(token.verifySignature(process.env.NEXT_AGORA_APP_CERTIFICATE));
+      const rtc = token.services.find(s => s.__uid);
+      lookupUid = rtc.__uid.toString();
+      assert.equal(rtc.__channel_name.toString(), channel);
+      assert.equal(token.services.find(s => s.__user_id).__user_id.toString(), lookupUid);
       if (mode === 'offline') return new Response(null, { status: 503 });
       const list = provider ? [{ agent_id: provider.id, status: provider.status }] : [];
       if (mode === 'ambiguous') list.push({ agent_id: 'other', status: 'RUNNING' });
@@ -52,14 +62,12 @@ async function worker({ route, body, headers, provider, mode, bundle, channel })
       const data = await req.json();
       agentName = data.name;
       const refs = JSON.parse(data.properties.llm.system_messages[1].content);
-      assert.equal(
-        refs.untrusted_candidate_provided_profile.experience,
-        'Mobile Engineer at Cascade Labs',
-      );
+      assert.equal(refs.untrusted_candidate_provided_profile.experience, experience);
       assert.equal(data.properties.channel, channel);
+      assert.equal(data.properties.agent_rtc_uid, lookupUid);
       tools = data.properties.llm.tools;
       if (mode === 'race') return Response.json({ reason: 'conflict' }, { status: 409 });
-      return Response.json({ agent_id: 'mock-runtime-id', state: 'RUNNING' });
+      return Response.json({ agent_id: 'mock-' + channel, state: 'RUNNING' });
     }
     if (pathname.endsWith('/channel_messages')) {
       assert.equal(req.method, 'POST');
@@ -70,7 +78,7 @@ async function worker({ route, body, headers, provider, mode, bundle, channel })
       return Response.json({ code: 'message_sent' });
     }
     if (pathname.endsWith('/leave')) {
-      assert.ok(pathname.endsWith('/mock-runtime-id/leave'));
+      assert.ok(pathname.endsWith('/mock-' + channel + '/leave'));
       if (mode === 'gone') return Response.json({ reason: 'not found' }, { status: 404 });
       return new Response(null, { status: 200 });
     }
@@ -117,6 +125,7 @@ async function worker({ route, body, headers, provider, mode, bundle, channel })
     diagnostics,
     json: await result.json(),
     lookups,
+    lookupUid,
     publish,
     tools,
     agentName,
@@ -146,7 +155,6 @@ if (process.argv[2] === '--isolated') {
     TSX_DISABLE_CACHE: '1',
     NEXT_TELEMETRY_DISABLED: '1',
   };
-  let channel;
   function call(route, body, extra = {}, options = {}) {
     return new Promise((resolve, reject) => {
       const child = fork(self, ['--isolated'], {
@@ -169,7 +177,7 @@ if (process.argv[2] === '--isolated') {
         pids.add(result.pid);
         resolve(result);
       });
-      child.send({ route, body, headers, bundle, channel, ...options });
+      child.send({ route, body, headers, bundle, ...options });
     });
   }
   const pdf = await PDFDocument.create();
@@ -210,43 +218,6 @@ if (process.argv[2] === '--isolated') {
   console.log('PASS portable PDF processing, visibility checks and request limit');
   const role = (await call('jobs?id=' + jobId)).json.data;
   const selection = { id: jobId, hash: role.hash };
-  const review = (
-    await call('candidate-intake', {
-      action: 'edit',
-      profile: { ...original.json.profile, experience: 'Mobile Engineer at Cascade Labs' },
-    })
-  ).json;
-  const connection = (await call('generate-agora-token')).json;
-  channel = connection.channel;
-  const proof = (
-    await call('candidate-intake', {
-      action: 'approve',
-      profile: review.profile,
-      revision: review.revision,
-      connection: connection.connection,
-      job: selection,
-      confirmed: true,
-    })
-  ).json;
-  const input = {
-    consent: true,
-    owner,
-    requester_id: connection.uid,
-    channel_name: channel,
-    connection: connection.connection,
-    job: selection,
-    approval: proof.approval,
-  };
-  assert.equal((await call('invite-agent', { ...input, owner: randomUUID() })).status, 403);
-  const invite = await call('invite-agent', input);
-  assert.equal(invite.status, 200, 'invite');
-  assert.equal(invite.lookups, 1);
-  assert.match(invite.agentName, /^screen_[0-9a-f]{32}$/);
-  const active = { id: invite.json.agent_id, status: 'RUNNING' };
-  assert.equal((await call('invite-agent', input, {}, { provider: active })).status, 409);
-  const race = await call('invite-agent', input, {}, { mode: 'race' });
-  assert.equal(race.agentName, invite.agentName);
-  assert.equal(race.status, 409);
   const { openEvent } = await import('../lib/interview/delivery.ts');
   const { publisher } = await import('../lib/interview/contracts.ts');
   const args = [
@@ -254,24 +225,67 @@ if (process.argv[2] === '--isolated') {
     { examples: 'I led onboarding.', preferences: '', unanswered: '', followUp: '' },
     { reason: 'candidate_requested_stop' },
   ];
-  const invoke = (i, provider = active, mode = 'ok', id = 'call-' + i) =>
-    call(
-      'interview-tool',
-      args[i],
-      { ...invite.tools[i].server.headers, 'X-Tool-Call': id },
-      { provider, mode },
-    );
+  async function prepare(candidate, experience) {
+    const headers = { 'x-interview-owner': candidate };
+    const review = (await call('candidate-intake', {
+      action: 'edit',
+      profile: { ...original.json.profile, experience },
+    }, headers)).json;
+    const connection = (await call('generate-agora-token', undefined, headers)).json;
+    const { channel } = connection;
+    const proof = (await call('candidate-intake', {
+      action: 'approve',
+      profile: review.profile,
+      revision: review.revision,
+      connection: connection.connection,
+      job: selection,
+      confirmed: true,
+    }, headers)).json;
+    const input = {
+      consent: true,
+      owner: candidate,
+      requester_id: connection.uid,
+      channel_name: channel,
+      connection: connection.connection,
+      job: selection,
+      approval: proof.approval,
+    };
+    const start = (options = {}) =>
+      call('invite-agent', input, headers, { channel, experience, ...options });
+    return { input, start, channel };
+  }
+  const first = await prepare(owner, 'Mobile Engineer at Cascade Labs');
+  const second = await prepare(randomUUID(), 'Developer Advocate at Cedar Labs');
+  assert.equal((await call('invite-agent', { ...first.input, owner: randomUUID() })).status, 403);
+  const [invite, other] = await Promise.all([first.start(), second.start()]);
+  for (const result of [invite, other]) {
+    assert.equal(result.status, 200, 'invite');
+    assert.equal(result.lookups, 1);
+    assert.equal(result.json.agent_uid, result.lookupUid);
+    assert.ok(Number(result.json.agent_uid) >= 10_000_000 && Number(result.json.agent_uid) < 2 ** 31);
+    assert.match(result.agentName, /^screen_[0-9a-f]{32}$/);
+  }
+  assert.notEqual(invite.json.agent_uid, other.json.agent_uid);
+  assert.notEqual(invite.agentName, other.agentName);
+  const active = { id: invite.json.agent_id, status: 'RUNNING' };
+  assert.equal((await first.start({ provider: active })).status, 409);
+  const race = await first.start({ mode: 'race' });
+  assert.equal(race.agentName, invite.agentName);
+  assert.equal(race.status, 409);
+
+  const { channel } = first;
+  const invoke = (i, provider = active, mode = 'ok') =>
+    call('interview-tool', args[i],
+      { ...invite.tools[i].server.headers, 'X-Tool-Call': 'call-' + i },
+      { channel, provider, mode });
   const read = (result, agentId = active.id) =>
-    openEvent(
-      { publisher, channelName: channel, message: result.publish },
-      channel,
-      invite.json.deliveryKey,
-      agentId,
-    );
+    openEvent({ publisher, channelName: channel, message: result.publish },
+      channel, invite.json.deliveryKey, agentId);
   for (const [index, t] of invite.tools.entries()) {
     const callback = await invoke(index);
     assert.equal(callback.status, 200, 'valid callback ' + index);
     assert.equal(callback.lookups, 1);
+    assert.equal(callback.lookupUid, invite.json.agent_uid);
     assert.equal((await read(callback))?.name, t.function.name);
     assert.equal(await read(callback, 'other-agent'), undefined);
     assert.equal((await read(await invoke(index))).id, (await read(callback)).id);
@@ -282,8 +296,21 @@ if (process.argv[2] === '--isolated') {
     assert.equal(denied.publish, undefined);
   }
   const stop = { agent_id: active.id, stop: invite.json.stop };
-  assert.equal((await call('stop-conversation', stop)).status, 200);
-  assert.equal((await call('stop-conversation', stop, {}, { mode: 'gone' })).status, 200);
+  assert.equal((await call('stop-conversation', { ...stop, stop: other.json.stop })).status, 403);
+  assert.equal((await call('stop-conversation', stop, {}, { channel })).status, 200);
+  assert.equal((await call('stop-conversation', stop, {}, { channel, mode: 'gone' })).status, 200);
+  // The second interview can still publish under the same provider tool call ID.
+  const otherSummary = await call('interview-tool', args[1],
+    { ...other.tools[1].server.headers, 'X-Tool-Call': 'call-1' },
+    { channel: second.channel, provider: { id: other.json.agent_id, status: 'RUNNING' } });
+  assert.equal(otherSummary.status, 200);
+  assert.equal(otherSummary.lookupUid, other.json.agent_uid);
+  const event = { publisher, channelName: second.channel, message: otherSummary.publish };
+  const update = await openEvent(event, second.channel, other.json.deliveryKey, other.json.agent_id);
+  assert.equal(update?.name, 'present_interview_summary');
+  assert.equal(await read(otherSummary), undefined);
+  const otherStop = { agent_id: other.json.agent_id, stop: other.json.stop };
+  assert.equal((await call('stop-conversation', otherStop, {}, { channel: second.channel })).status, 200);
   for (const state of ['STARTING', 'STOPPING', 'STOPPED', 'FAILED', null]) {
     const denied = await invoke(0, state ? { ...active, status: state } : null);
     assert.equal(denied.status, 403);
@@ -293,6 +320,6 @@ if (process.argv[2] === '--isolated') {
     'PASS',
     bundle ? 'Vercel bundle' : 'source',
     pids.size,
-    'isolated processes: approval, invite, conflict, three callbacks, dedup IDs, wrong agent, unavailable or ambiguous state, stop, repeat stop and post-stop denial. Provider APIs mocked.',
+    'isolated processes: concurrent approved interviews, UID binding, conflict, three callbacks, dedup IDs, wrong agent, unavailable or ambiguous state, scoped stop, repeat stop and post-stop denial. Provider APIs mocked.',
   );
 }

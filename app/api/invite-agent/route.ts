@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import { cloudReservation } from '@/lib/interview/cloud-session';
 import { serverless } from '@/lib/interview/runtime';
 import { reserve } from '@/lib/interview/session';
@@ -16,13 +17,10 @@ import {
   reply,
   verify,
 } from '@/lib/interview/security';
-import { DEFAULT_AGENT_UID, TOKEN_LIFETIME_SECONDS } from '@/lib/agora';
+import { AGENT_UID_MIN, AGENT_UID_LIMIT, TOKEN_LIFETIME_SECONDS } from '@/lib/agora';
 import { RUNTIME_PROFILE } from '@/lib/runtime-profile';
 import { getScenarioConfig, getScenarioPrompt, interviewMessages } from '@/lib/agent-config';
 import { getScenarioTools } from '@/lib/agent-tools';
-
-// agentUid identifies the AI in the RTC channel and shares its default with the client.
-const agentUid = String(DEFAULT_AGENT_UID);
 
 function requireEnv(name: string): string {
   const value = process.env[name];
@@ -84,9 +82,15 @@ export async function POST(request: NextRequest) {
     // AgoraClient authenticates API calls to the Agora Conversational AI service.
     // area: change to Area.EU or Area.AP for European or Asia-Pacific deployments.
     const scenario = getScenarioConfig();
+    // Older signed connections may have a browser UID in the new Agent range.
+    let agentUid: string;
+    do {
+      agentUid = String(randomInt(AGENT_UID_MIN, AGENT_UID_LIMIT));
+    } while (Number(agentUid) === Number(requester_id));
+
     try {
       if (serverless()) {
-        const scoped = await cloudReservation(channel_name);
+        const scoped = await cloudReservation(channel_name, agentUid);
         if (!scoped)
           return reply({ error: 'This interview already started. Use a fresh connection.' }, 409);
         reservation = scoped;
@@ -97,7 +101,11 @@ export async function POST(request: NextRequest) {
         409,
       );
     }
-    const { tools: scenarioTools, deliveryKey } = getScenarioTools(channel_name, reservation.id);
+    const { tools: scenarioTools, deliveryKey } = getScenarioTools(
+      channel_name,
+      reservation.id,
+      agentUid,
+    );
     const enabled = scenarioTools.length > 0;
     // The explicit builder avoids the SDK 2.14 / agora-token 2.0.7
     // positional-argument mismatch that otherwise creates a one-second token.
@@ -227,6 +235,7 @@ export async function POST(request: NextRequest) {
 
     return reply({
       agent_id: agentId,
+      agent_uid: agentUid,
       deliveryKey,
       stop: reservation.activate(agentId),
       create_ts: Math.floor(Date.now() / 1000),

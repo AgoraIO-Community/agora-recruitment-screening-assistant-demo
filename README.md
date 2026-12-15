@@ -96,7 +96,7 @@ Open http://localhost:3212, check the posting and candidate details, confirm you
 
 Each session ends automatically after 10 minutes; choose Start again to continue.
 
-Only unresolved role questions belong in recruiter follow-up. Review the draft for missed answers and skips. A mixed turn can include a topic change alongside an example because evidence preserves the full quote.
+Recruiter follow-up covers only role questions you asked that still need an answer. **Skip** moves on immediately. The draft records a skip only when the current interviewer turn is a complete question. Check the notes before confirming, especially after an interruption. A mixed turn can include a topic change alongside an example because evidence preserves the full quote.
 
 Published pay is shown by location when provided. Check extracted lines and omission counts after intake. Simple web and email link annotations are stripped without visiting their targets. A skipped question can be linked to a later answer or reopened. The browser uses whole candidate turns for draft evidence, labels your edits and requests a new draft with two minutes left. **Sync topic** requests current progress and notes after missing messages.
 

@@ -11,7 +11,7 @@ import { channelCode } from '@/lib/cli-channel-code.mjs';
 import { readFile } from 'node:fs/promises';
 import { NextRequest, NextResponse } from 'next/server';
 import { RtcTokenBuilder, RtcRole } from 'agora-token';
-import { TOKEN_LIFETIME_SECONDS } from '@/lib/agora';
+import { AGENT_UID_MIN, TOKEN_LIFETIME_SECONDS } from '@/lib/agora';
 
 async function generateChannelName(): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
@@ -37,8 +37,7 @@ export async function GET(request: NextRequest) {
   const owner = ownerSchema.safeParse(request.headers.get('x-interview-owner'));
   if (!owner.success) return reply({ error: 'Missing page identity' }, 400);
   const ownerHash = digest(owner.data);
-  let uid = randomInt(1000, 99999999);
-  if (uid === 123456) uid++;
+  let uid = randomInt(1000, AGENT_UID_MIN);
   let channelName = searchParams.get('channel');
   if (channelName) {
     try {

@@ -1,11 +1,18 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { RTMClient } from 'agora-rtm';
+import type { RTMClient, RTMEvents } from 'agora-rtm';
 import type { AgoraTokenData } from '@/types/conversation';
 import type { InspectionMessage } from '@/lib/inspection';
-import { DEFAULT_AGENT_UID } from '@/lib/agora';
 import { openEvent } from '@/lib/interview/delivery';
-import { draftNotes, linkAnswer, requestsSkip, skipTurn, type Skipped } from '@/lib/interview/notes';
+import {
+  confirmedSkips,
+  currentQuestion,
+  draftNotes,
+  linkAnswer,
+  requestsSkip,
+  skipTurn,
+  type Skipped,
+} from '@/lib/interview/notes';
 import { type Summary, type topics } from '@/lib/interview/contracts';
 
 type Command = 'Skip' | 'Repeat' | 'Request notes' | 'Sync topic';
@@ -37,6 +44,16 @@ export function useInterview(
   const retryAt = useRef(0);
   const events = useRef({ seen: new Set<string>(), highest: 0, progress: 0, summary: 0 });
   const stopped = useRef(ending);
+  const missingSubscription = useRef<{ pending?: Promise<unknown> } | null>(null);
+  const activeCall = useRef(data);
+  useEffect(() => {
+    activeCall.current = data;
+    missingSubscription.current = null;
+    return () => {
+      activeCall.current = null;
+    };
+  }, [data]);
+
   useEffect(() => {
     stopped.current = ending;
   }, [ending]);
@@ -56,20 +73,35 @@ export function useInterview(
 
   const command = useCallback(
     async (action: Command) => {
-      if (!data || stopped.current) return;
+      const active = () => !stopped.current && activeCall.current === data;
+      if (!data || !rtm || !active()) return;
       const snapshot = messages.current;
+      const moveOn = action === 'Skip' && !currentQuestion(snapshot);
+      const missing = missingSubscription.current;
       try {
+        if (missing) {
+          missing.pending ??= rtm.subscribe(data.channel);
+          await missing.pending;
+          if (missingSubscription.current === missing) missingSubscription.current = null;
+          if (!active() || missingSubscription.current) return;
+        }
+        if (action === 'Sync topic' && !data.deliveryKey) return;
         const { AgoraVoiceAI, ChatMessageType, ChatMessagePriority } = await import(
           'agora-agent-client-toolkit'
         );
-        if (stopped.current) return;
-        await AgoraVoiceAI.getInstance().sendText(String(DEFAULT_AGENT_UID), {
-          text: commands[action],
+        if (!active()) return;
+        await AgoraVoiceAI.getInstance().sendText(data.agentUid, {
+          text: moveOn ? 'Please move to the next question.' : commands[action],
           messageType: ChatMessageType.TEXT,
           priority:
             action === 'Sync topic' ? ChatMessagePriority.APPEND : ChatMessagePriority.INTERRUPTED,
           responseInterruptable: true,
         });
+        if (!active()) return;
+        if (moveOn) {
+          setNotice('Moving on. No complete question was available to mark as skipped.');
+          return;
+        }
         if (action === 'Skip') setSkips((current) => skipTurn(current, snapshot));
         setNotice(
           action === 'Request notes'
@@ -79,10 +111,12 @@ export function useInterview(
               : action + ' requested.',
         );
       } catch {
+        if (missing) missing.pending = undefined;
+        if (!active()) return;
         setNotice('Could not reach the assistant. Use your transcript draft or retry.');
       }
     },
-    [data],
+    [data, rtm],
   );
 
   // Drafts are computed continuously from completed turns. Never delay stop
@@ -111,15 +145,20 @@ export function useInterview(
       retryAt.current = now + 5000;
       void command('Sync topic');
     };
-    const link = ({ currentState }: { currentState: string }) => {
+    const link = ({ currentState, isResumed, unrestoredChannels }: RTMEvents.LinkStateEvent) => {
       if (['FAILED', 'SUSPENDED', 'DISCONNECTED', 'CONNECTING'].includes(currentState)) {
         disconnected = true;
         setOffline(true);
       } else if (currentState === 'CONNECTED' && disconnected) {
         disconnected = false;
         setOffline(false);
+        // A new RTM connection may have lost this call's channel subscription.
+        if (isResumed === false || unrestoredChannels?.includes(data.channel)) {
+          missingSubscription.current = {};
+        }
         retryAt.current = 0;
-        recover();
+        if (data.deliveryKey) recover();
+        else if (missingSubscription.current) void command('Sync topic');
       }
     };
     const receive = async (event: Parameters<typeof openEvent>[0]) => {
@@ -204,6 +243,6 @@ export function useInterview(
     topic,
     offline,
     notice,
-    reviewProps: { notes, source, edits, turns, skips, onChange, onLink },
+    reviewProps: { notes, source, edits, turns, skips: confirmedSkips(skips, turns), onChange, onLink },
   };
 }

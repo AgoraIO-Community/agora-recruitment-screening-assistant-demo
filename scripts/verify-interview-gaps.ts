@@ -67,6 +67,35 @@ async function linkedPdf(kind: string) {
 
 const checks: [string, () => unknown][] = [
   [
+    'A skip needs a complete current question and a matching final transcript turn',
+    () => {
+      const first = { role: 'agent' as const, id: 'a1', text: 'What did you build?' };
+      const reply = { role: 'user' as const, id: 'u1', text: 'I built a microphone check.' };
+      const fragment = { role: 'agent' as const, id: 'a2', text: 'That sounds impressive! So,' };
+      const skip = { role: 'user' as const, id: 'u2', text: 'Skip this question and keep it unanswered.' };
+      const next = { role: 'agent' as const, id: 'a3', text: 'How did you measure engagement?' };
+      const answered = [first, reply];
+      assert.deepEqual(skipTurn([], answered), []);
+      for (const turn of [fragment, { ...fragment, text: 'Which metric?', streaming: true }]) {
+        const atClick = [...answered, turn];
+        assert.deepEqual(skipTurn([], atClick), []);
+        assert.deepEqual(skipTurn([], [...atClick, skip]), []);
+        const history = [...atClick, skip, next];
+        assert.deepEqual(skipTurn([], history, next.text), []);
+        assert.deepEqual(skipTurn([], history, first.text), []);
+        assert.equal(draftNotes(history, [], { ...emptySummary, unanswered: first.text }).unanswered, '');
+      }
+      const full = { ...fragment, text: 'Great. How did you test it?' };
+      const complete = [...answered, full, skip];
+      const recorded = skipTurn([], complete);
+      assert.equal(recorded[0].question, full.text);
+      assert.deepEqual(skipTurn([], [...complete, next], full.text), recorded);
+      const revised = [...answered, fragment, skip, next];
+      assert.equal(draftNotes(revised, recorded).unanswered, '');
+      assert.equal(draftNotes([...answered, fragment, { ...skip, text: 'Please move to the next question.' }], []).examples, reply.text);
+    },
+  ],
+  [
     'A topic change, an answered question and a recap are not recruiter follow-up',
     () => {
       const turns = [

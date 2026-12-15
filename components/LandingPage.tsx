@@ -19,6 +19,7 @@ import { Button } from './ui/button';
 
 import { useState, useRef, Suspense, useEffect, useCallback } from 'react';
 import dynamic from 'next/dynamic';
+import { isAgentUid } from '@/lib/agora';
 import { getScenarioPresentation } from '@/lib/presentation';
 import type { RTMClient } from 'agora-rtm';
 import type {
@@ -60,6 +61,15 @@ const AgoraProvider = dynamic(
 );
 
 const SESSION_LIMIT_MS = 10 * 60 * 1000;
+
+async function stopAgent(agentId: string, stop: string) {
+  const response = await fetch('/api/stop-conversation', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ agent_id: agentId, stop }),
+  });
+  if (!response.ok || (await response.json()).success !== true) throw Error('Agent stop failed');
+}
 
 export default function LandingPage() {
   const [showConversation, setShowConversation] = useState(false);
@@ -139,12 +149,17 @@ export default function LandingPage() {
         throw Error();
       }
       const agent: AgentResponse = await response.json();
+      if (!isAgentUid(agent.agent_uid) || agent.agent_uid === data.uid) {
+        if (agent.agent_id && agent.stop) await stopAgent(agent.agent_id, agent.stop);
+        throw Error('Invalid agent UID');
+      }
       setRole(selected);
       setRtmClient(client);
       setAgoraData({
         ...data,
         owner: interview.owner,
         agentId: agent.agent_id,
+        agentUid: agent.agent_uid,
         stop: agent.stop,
         deliveryKey: agent.deliveryKey,
         startedAt: Date.now(),
@@ -203,15 +218,7 @@ export default function LandingPage() {
       setEnding(true);
       setError(null);
       try {
-        if (agoraData?.agentId) {
-          const response = await fetch('/api/stop-conversation', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ agent_id: agoraData.agentId, stop: agoraData.stop }),
-          });
-          const result = await response.json();
-          if (!response.ok || result.success !== true) throw new Error('Agent stop failed');
-        }
+        if (agoraData?.agentId) await stopAgent(agoraData.agentId, agoraData.stop);
         await rtmClient?.logout().catch((err) => console.error('RTM logout error:', err));
         setRtmClient(null);
         setAgoraData(null);

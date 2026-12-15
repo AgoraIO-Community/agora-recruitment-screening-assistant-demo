@@ -26,7 +26,7 @@ function toolOrigin() {
   return 'https://' + host;
 }
 
-export function getScenarioTools(channel: string, session: string) {
+export function getScenarioTools(channel: string, session: string, agentUid: string) {
   const origin = toolOrigin();
   const tools: LlmTool[] = [];
   if (!origin || !process.env.AGORA_CUSTOMER_ID || !process.env.AGORA_CUSTOMER_SECRET)
@@ -38,7 +38,7 @@ export function getScenarioTools(channel: string, session: string) {
     const schema = z.toJSONSchema(events[name], { io: 'input' });
     const properties = schema.properties as Record<string, unknown>;
     const args = Object.keys(properties);
-    const capability = sign('tool', { session, channel, deliveryKey, name }, 10 * 60_000);
+    const capability = sign('tool', { session, channel, agentUid, deliveryKey, name }, 10 * 60_000);
     tools.push({
       type: 'function',
       function: {

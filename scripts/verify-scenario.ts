@@ -14,6 +14,13 @@ assert.match(getScenarioPrompt(true), /present_interview_summary/);
 assert.doesNotMatch(getScenarioPrompt(), /present_interview_summary/);
 assert.match(getScenarioPrompt(), /one question at a time/);
 assert.match(getScenarioPrompt(), /skip stays unanswered/);
+for (const tools of [false, true]) {
+  const prompt = getScenarioPrompt(tools);
+  assert.match(prompt, /complete interviewer question immediately before an explicit skip request/);
+  assert.match(prompt, /Never substitute a later question/);
+  assert.match(prompt, /only whole candidate questions that were actually asked and still lack an answer/);
+  assert.match(prompt, /no outstanding candidate questions/);
+}
 console.log('Scenario conversation contract passed: ' + config.id);
 
 // Calendar regressions: U.S. dates can differ from UTC and offsets change with DST.

@@ -1,12 +1,12 @@
 import { AgoraClient, Area } from 'agora-agents';
 import { ConvoAITokenBuilder } from 'agora-token';
-import { DEFAULT_AGENT_UID, TOKEN_LIFETIME_SECONDS } from '../agora';
+import { TOKEN_LIFETIME_SECONDS } from '../agora';
 import { digest, sign } from './security';
 import { randomUUID } from 'node:crypto';
 
 // One fresh server-issued channel per interview. The provider supplies the
 // authoritative lifecycle across cold starts. Never request candidate history.
-async function channelAgents(channel: string) {
+async function channelAgents(channel: string, agentUid: string) {
   const appId = process.env.NEXT_PUBLIC_AGORA_APP_ID;
   const appCertificate = process.env.NEXT_AGORA_APP_CERTIFICATE;
   if (!appId || !appCertificate) throw Error('Missing Agora configuration');
@@ -18,7 +18,7 @@ async function channelAgents(channel: string) {
       appId,
       appCertificate,
       channel,
-      String(DEFAULT_AGENT_UID),
+      agentUid,
       TOKEN_LIFETIME_SECONDS,
       TOKEN_LIFETIME_SECONDS,
     ),
@@ -41,8 +41,8 @@ async function channelAgents(channel: string) {
   return list;
 }
 
-export async function cloudReservation(channel: string) {
-  const existing = await channelAgents(channel);
+export async function cloudReservation(channel: string, agentUid: string) {
+  const existing = await channelAgents(channel, agentUid);
   if (existing.length) return null;
   const id = randomUUID();
   return {
@@ -57,9 +57,14 @@ export async function cloudReservation(channel: string) {
   };
 }
 
-export async function cloudDelivery(session: string, channel: string, operation: string) {
+export async function cloudDelivery(
+  session: string,
+  channel: string,
+  agentUid: string,
+  operation: string,
+) {
   const at = Date.now();
-  const [agent] = await channelAgents(channel);
+  const [agent] = await channelAgents(channel, agentUid);
   if (agent?.status !== 'RUNNING' || !agent.agent_id) return null;
   return {
     envelope: { agent: agent.agent_id, operation: digest(session + ':' + operation), at },

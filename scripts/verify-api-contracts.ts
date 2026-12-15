@@ -49,6 +49,7 @@ async function verifyDefaultChannels(getToken: (request: NextRequest) => Promise
     assertStrict.equal(response.status, 200);
     const body = await response.json();
     assertStrict.equal(body.token, 'mock-rtc-rtm-token');
+    assertStrict.ok(Number(body.uid) >= 1000 && Number(body.uid) < 10_000_000);
     assertStrict.ok(Buffer.byteLength(body.channel) <= 64);
     return String(body.channel);
   };
@@ -272,8 +273,8 @@ async function verifyInviteAgentSuccess() {
       'POST /api/invite-agent should pass the requested channel to createSession',
     );
     assert(
-      sessionConfig.agentUid === '123456',
-      'POST /api/invite-agent should use the shared default agent UID',
+      typeof body.agent_uid === 'string' && body.agent_uid === sessionConfig.agentUid,
+      'The browser must receive the agent UID used for the session',
     );
     assert(
       JSON.stringify(sessionConfig.remoteUids) === JSON.stringify([input.requester_id]),
@@ -339,6 +340,7 @@ async function verifyRealTokenLifetimes() {
       verifySignature(certificate: string): boolean;
       issueTs: number;
       expire: number;
+      services: Array<{ __uid?: Buffer; __user_id?: Buffer; __channel_name?: Buffer }>;
     };
   };
   const lifetimes: Record<string, number> = {};
@@ -355,11 +357,16 @@ async function verifyRealTokenLifetimes() {
       label + ': stale issue time',
     );
     lifetimes[label] = parsed.expire;
+    return parsed;
   };
   const { GET } = await import('../app/api/generate-agora-token/route');
   const clientResponse = await GET(tokenRequest('http://localhost/api/generate-agora-token'));
-  inspect('browser', (await getJson(clientResponse)).token);
-  const input = await prepared();
+  const client = await getJson(clientResponse);
+  const browser = inspect('browser', client.token);
+  assertStrict.equal(browser.services.find(s => s.__uid)?.__uid?.toString(), client.uid);
+  assertStrict.equal(browser.services.find(s => s.__user_id)?.__user_id?.toString(), client.uid);
+  const inputs = [await prepared(), await prepared()];
+  const agentUids = new Map<string, string>();
   process.env.INTERVIEW_TOOL_ORIGIN = 'https://interview.example.test';
   process.env.AGORA_CUSTOMER_ID = 'fake';
   process.env.AGORA_CUSTOMER_SECRET = 'fake';
@@ -373,14 +380,23 @@ async function verifyRealTokenLifetimes() {
       typeof authorization === 'string' && authorization.startsWith('agora token='),
       'SDK request must use server-only Agora token auth',
     );
-    inspect(
+    const rest = inspect(
       path.endsWith('/join') ? 'start-rest' : 'stop-rest',
       authorization.slice('agora token='.length),
     );
     if (path.endsWith('/join')) {
-      const body = JSON.parse(String(init?.body)) as { properties: { token: string } };
-      inspect('agent-rtc-rtm', body.properties.token);
       const properties = JSON.parse(String(init?.body)).properties;
+      const { channel, agent_rtc_uid: uid, token } = properties;
+      const parsed = inspect('agent-rtc-rtm', token);
+      assertStrict.match(uid, /^[1-9][0-9]*$/);
+      assert(Number(uid) >= 10_000_000 && Number(uid) < 2 ** 31, 'Agent UID must be outside the browser range');
+      for (const signed of [rest, parsed]) {
+        const rtc = signed.services.find(s => s.__uid);
+        assertStrict.equal(rtc?.__uid?.toString(), uid);
+        assertStrict.equal(rtc?.__channel_name?.toString(), channel);
+        assertStrict.equal(signed.services.find(s => s.__user_id)?.__user_id?.toString(), uid);
+      }
+      agentUids.set(channel, uid);
       assertStrict.equal(properties.advanced_features.enable_tools, true);
       assertStrict.equal(properties.advanced_features.enable_rtm, true);
       assertStrict.equal(properties.llm.tools.length, 3);
@@ -390,7 +406,7 @@ async function verifyRealTokenLifetimes() {
       assertStrict.equal(context.role, 'user');
       assertStrict.match(context.content, /Corrected Solstice project/);
       assertStrict.match(context.content, /Investigate client issues/);
-      return Response.json({ agent_id: 'expiry-regression-agent', state: 'RUNNING' });
+      return Response.json({ agent_id: 'agent-' + uid, state: 'RUNNING' });
     }
     assert(
       path.endsWith('/leave'),
@@ -400,30 +416,26 @@ async function verifyRealTokenLifetimes() {
   };
   try {
     const { POST: invite } = await import('../app/api/invite-agent/route');
-    const response = await invite(
-      new NextRequest('http://localhost/api/invite-agent', {
-        method: 'POST',
-        body: JSON.stringify(input),
-      }),
-    );
-    assert(
-      response.status === 200,
-      'Real SDK start serialization should succeed with an intercepted transport',
-    );
+    const start = async (input: (typeof inputs)[number]) => {
+      const response = await invite(new NextRequest('http://localhost/api/invite-agent', {
+        method: 'POST', body: JSON.stringify(input),
+      }));
+      assertStrict.equal(response.status, 200);
+      const result = await getJson(response);
+      assertStrict.equal(result.agent_uid, agentUids.get(input.channel_name));
+      return result;
+    };
+    const [first, second] = await Promise.all(inputs.map(start));
+    assertStrict.notEqual(first.agent_uid, second.agent_uid, 'Concurrent sessions need distinct RTM identities');
+    assertStrict.notEqual(first.deliveryKey, second.deliveryKey, 'Each call needs its own delivery key');
     const { POST: stop } = await import('../app/api/stop-conversation/route');
-    const stopped = await stop(
-      new Request('http://localhost/api/stop-conversation', {
-        method: 'POST',
-        body: JSON.stringify({
-          agent_id: 'expiry-regression-agent',
-          stop: (await response.json()).stop,
-        }),
-      }),
-    );
-    assert(
-      stopped.status === 200,
-      'Real SDK stop serialization should succeed with an intercepted transport',
-    );
+    const end = (agent: Record<string, unknown>, proof = agent.stop) =>
+      stop(new Request('http://localhost/api/stop-conversation', {
+        method: 'POST', body: JSON.stringify({ agent_id: agent.agent_id, stop: proof }),
+      }));
+    assertStrict.equal((await end(first, second.stop)).status, 403);
+    assertStrict.equal((await end(first)).status, 200);
+    assertStrict.equal((await end(second)).status, 200);
   } finally {
     globalThis.fetch = originalFetch;
   }

@@ -94,12 +94,35 @@ export interface Skipped {
   answerId?: string;
 }
 
+function completeQuestion(turn: InspectionMessage) {
+  return turn.role === 'agent' && !turn.streaming && /[\p{L}\p{N}].*\?$/u.test(whole(turn.text));
+}
+
+// A button click can target only the current turn. A voice command or a
+// delayed progress update needs the skip immediately after that question.
+export function currentQuestion(messages: InspectionMessage[]) {
+  const last = messages.at(-1);
+  return last && completeQuestion(last) ? last : undefined;
+}
+
 export function skipTurn(skips: Skipped[], messages: InspectionMessage[], question?: string) {
-  const turn = messages
-    .filter((m) => m.role === 'agent' && !m.streaming && (!question || whole(m.text) === whole(question)))
-    .at(-1);
-  if (!turn || skips.some((s) => s.id === turn.id)) return skips;
+  const index = messages.findLastIndex(
+    (m) => m.role === 'agent' && (question === undefined || whole(m.text) === whole(question)),
+  );
+  const turn = messages[index];
+  if (!turn || !completeQuestion(turn) || skips.some((s) => s.id === turn.id)) return skips;
+  const next = messages[index + 1];
+  if (question !== undefined || next) {
+    if (next?.role !== 'user' || next.streaming || !requestsSkip(next.text)) return skips;
+  }
   return [...skips, { id: turn.id, question: turn.text }];
+}
+
+// A caption can still be revised after an interruption. Drop stale quotes.
+export function confirmedSkips(skips: Skipped[], messages: InspectionMessage[]) {
+  return skips.filter((s) => messages.some(
+    (m) => m.id === s.id && completeQuestion(m) && whole(m.text) === whole(s.question),
+  ));
 }
 
 export function laterAnswers(skip: Skipped, messages: InspectionMessage[]) {
@@ -137,7 +160,11 @@ export function attributed(notes: Summary, messages: InspectionMessage[], skippe
       skipped,
       matches(
         notes.unanswered,
-        messages.filter((m) => m.role === 'agent' && m.text.endsWith('?')),
+        messages.filter((turn, index) => {
+          if (!completeQuestion(turn)) return false;
+          const reply = messages[index + 1];
+          return reply?.role !== 'user' || (!reply.streaming && !intent(reply.text).statement);
+        }),
       ),
     ),
     followUp: matches(
@@ -147,7 +174,8 @@ export function attributed(notes: Summary, messages: InspectionMessage[], skippe
   };
 }
 
-export function draftNotes(messages: InspectionMessage[], skips: Skipped[], agent?: Summary) {
+export function draftNotes(messages: InspectionMessage[], recorded: Skipped[], agent?: Summary) {
+  const skips = confirmedSkips(recorded, messages);
   const pending = skips.filter((s) => !laterAnswers(s, messages).some((m) => m.id === s.answerId));
   const skipped = pending.map((s) => s.question).join('\n');
   const user = answers(messages);

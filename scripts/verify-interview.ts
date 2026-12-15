@@ -277,7 +277,8 @@ async function tools() {
   assert.equal(filtered.examples, quote);
   assert.equal(filtered.unanswered, 'First question');
   delete process.env.INTERVIEW_TOOL_ORIGIN;
-  assert.equal(getScenarioTools('call', 'offline').tools.length, 0);
+  const agentUid = '10000001';
+  assert.equal(getScenarioTools('call', 'offline', agentUid).tools.length, 0);
   process.env.INTERVIEW_TOOL_ORIGIN = 'https://example.test';
   process.env.AGORA_CUSTOMER_ID = 'fixture';
   process.env.AGORA_CUSTOMER_SECRET = 'fixture';
@@ -285,24 +286,24 @@ async function tools() {
   try {
     process.env = { ...previousEnv, INTERVIEW_TOOL_ORIGIN: 'vercel-preview',
       VERCEL_ENV: 'preview', VERCEL_URL: 'interview-abc123-team.vercel.app' };
-    const callbacks = getScenarioTools('example', randomUUID()).tools;
+    const callbacks = getScenarioTools('example', randomUUID(), agentUid).tools;
     assert.equal(callbacks.length, 3);
     for (const tool of callbacks) {
       assert.equal(tool.server.url, 'https://interview-abc123-team.vercel.app/api/interview-tool');
     }
     process.env.VERCEL_ENV = 'production';
-    assert.throws(() => getScenarioTools('example', randomUUID()));
+    assert.throws(() => getScenarioTools('example', randomUUID(), agentUid));
     process.env.VERCEL_ENV = 'preview';
     for (const invalid of ['', 'example.test', 'preview.vercel.app/extra', 'user@preview.vercel.app']) {
       process.env.VERCEL_URL = invalid;
-      assert.throws(() => getScenarioTools('example', randomUUID()));
+      assert.throws(() => getScenarioTools('example', randomUUID(), agentUid));
     }
     console.log('Preview-only tool callback URL and rejected host checks passed.');
   } finally {
     process.env = previousEnv;
   }
   const reservation = reserve('call');
-  const { tools, deliveryKey } = getScenarioTools('call', reservation.id);
+  const { tools, deliveryKey } = getScenarioTools('call', reservation.id, agentUid);
   const headersFor = (i: number) => ({ ...tools[i].server.headers, 'X-Tool-Call': randomUUID() });
   const callback = () => tool(json({ topic: 'Experience', skipped: '' }, headersFor(0)));
   assert.equal((await callback()).status, 400);
@@ -330,6 +331,7 @@ async function tools() {
     for (const bad of [
       { ...args[i], url: 'https://example.test' },
       { ...args[i], channel: 'other' },
+      { ...args[i], agentUid: '10000002' },
       { handoff: true },
       { score: 5 },
       { topic: 'Fail' },
@@ -350,7 +352,7 @@ async function tools() {
     assert.equal((await openEvent(event, 'call', deliveryKey))?.name, t.function.name);
     assert.equal(await openEvent(event, 'other', deliveryKey), undefined);
     assert.equal(
-      await openEvent(event, 'call', getScenarioTools('other', randomUUID()).deliveryKey),
+      await openEvent(event, 'call', getScenarioTools('other', randomUUID(), '10000002').deliveryKey),
       undefined,
     );
   }
@@ -360,7 +362,7 @@ async function tools() {
   const stopRequest = () => stop(json({ agent_id: 'test-agent', stop: proof }));
   const second = reserve('parallel');
   second.activate('other-agent');
-  const other = getScenarioTools('parallel', second.id).tools[0];
+  const other = getScenarioTools('parallel', second.id, '10000002').tools[0];
   const otherCallback = () =>
     tool(json(progress, { ...other.server.headers, 'X-Tool-Call': randomUUID() }));
   const real = AgoraClient.prototype.stopAgent;
