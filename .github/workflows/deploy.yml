@@ -46,7 +46,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      OVERLAY_SHA: 6d5061960bcf99fb870ec2845b1e260147b50ef2
+      OVERLAY_SHA: 07ac715c6eb9db440ec189c795276622a0232953
       VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
       NEXT_PUBLIC_DEMO_ANALYTICS_ORIGIN: https://agora-recruitment-screening-assista.vercel.app
