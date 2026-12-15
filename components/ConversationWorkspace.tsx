@@ -20,6 +20,13 @@ export function ConversationWorkspace({
   inspection: InspectionSnapshot;
 }) {
   const [paused, setPaused] = useState(false);
+  if (inspection.lifecycle === 'ended') {
+    return (
+      <main id="main-content" className="demo-workspace">
+        <div className="demo-main-content">{children}</div>
+      </main>
+    );
+  }
   const ready =
     inspection.lifecycle === 'ready' ||
     inspection.lifecycle === 'starting' ||

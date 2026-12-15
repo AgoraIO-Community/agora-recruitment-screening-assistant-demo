@@ -61,7 +61,7 @@ Answer supported questions and continue useful advice after identifying one unav
 
 Run pnpm run verify for repository checks, lint, types, mocked API/startup, transcript/Inspector, scenario rules and production build. Use fictional candidates only. Run node scripts/browser-interview.mjs with Chrome and the webpack development server on port 3212 for browser regression. Run node --import tsx scripts/check-public-jobs.ts separately for read-only public listing and compensation checks. Keep synthetic checks, rendered UI, Docker and actual human speech evidence distinct.
 
-Check PDF packaging with the isolated worker and keep diagnostics free of document contents. For offline browser regression use `TEST_PORT=3212 node scripts/browser-interview.mjs --vercel --fixtures` with a Vercel-mode webpack server on that port and synthetic configuration. Verify long ended transcripts before and after confirmation.
+Check PDF packaging with the isolated worker and keep diagnostics free of document contents. For offline browser regression use `TEST_PORT=3212 node scripts/browser-interview.mjs --vercel --fixtures` with a Vercel-mode webpack server on that port and synthetic configuration. Verify long ended transcripts before and after confirmation. Check independent desktop scrolling and the collapsed mobile notes below the transcript. Toggling notes must preserve edits and transcript position.
 
 Inspect actual desktop/mobile screenshots after visible changes, including direct entry and inline startup error/retry. Transcript changes also need live growth, hidden arrivals, paused history and Scroll to end checks.
 

@@ -278,6 +278,7 @@ async function run(browser, width, height, label) {
     await shot('error');
     await click('Retry interview');
     await page.waitForFunction(() => typeof window.transcript === 'function');
+    await shot('retry');
     const messages = [
       { uid: agentUid, turn_id: 1, status: 1, text: 'How did you improve onboarding?' },
       { uid: '0', turn_id: 1, status: 1, text: 'I introduced a test plan.' },
@@ -431,6 +432,7 @@ async function run(browser, width, height, label) {
     await show('Your session is still open');
     await shot('stop-error');
     await click('Confirm and end interview');
+    if (width <= 900) await click('View and download notes');
     await show('Demo interview complete');
     await shot('final');
     const download = page.waitForEvent('download');
@@ -464,6 +466,7 @@ async function run(browser, width, height, label) {
     await page.reload();
     await page.locator('.posting-copy').waitFor();
     assert.equal(await page.evaluate(() => window.mic), 0);
+    await shot('reload');
     await approve();
     await click('Start screening interview');
     await page.waitForFunction(() => typeof window.transcript === 'function');
@@ -485,6 +488,8 @@ async function run(browser, width, height, label) {
     await push('stop_interview', { reason: 'candidate_requested_stop' });
     await show('Session ended.');
     assert.equal(stops, 3);
+    await show('No transcript was captured');
+    await shot('empty-transcript');
     tools = false;
     await click('Start again');
     await page.locator('.posting-copy').waitFor();
@@ -518,33 +523,72 @@ async function run(browser, width, height, label) {
     await simulateTime(122000);
     await show('Session ended.');
     assert.equal(stops, 4);
-    assert.match(await field('Examples in your words').inputValue(), /introduced a test plan/);
     async function checkEnded(name) {
       const bounds = await page.locator('#last-session-transcript').evaluate((panel) => {
         const log = panel.querySelector('[role=log]');
+        const transcript = panel.closest('.ended-transcript').getBoundingClientRect();
+        const notes = document.querySelector('#review').getBoundingClientRect();
+        const actions = document.querySelector('.demo-ended-actions').getBoundingClientRect();
         return {
           overflowing: log.scrollHeight > log.clientHeight,
-          inside: log.getBoundingClientRect().bottom <= panel.getBoundingClientRect().bottom + 1,
-          clear: panel.getBoundingClientRect().bottom <= document.querySelector('.demo-ended-actions').getBoundingClientRect().top,
+          inside: log.getBoundingClientRect().bottom <= transcript.bottom,
+          clear: Math.max(transcript.bottom, notes.bottom) <= actions.top,
+          separate: innerWidth <= 900
+            ? transcript.bottom <= notes.top
+            : transcript.right <= notes.left && transcript.top === notes.top,
         };
       });
-      assert.deepEqual(bounds, { overflowing: true, inside: true, clear: true });
+      assert.deepEqual(bounds, { overflowing: true, inside: true, clear: true, separate: true });
       await shot(name);
     }
     await checkEnded('ended');
+    assert.ok(await viewport.evaluate((log) => log.getBoundingClientRect().bottom <= innerHeight));
+    assert.equal(await button('Confirm and end interview').count(), 0);
+    const toggle = button('Review interview notes');
+    if (width > 900) {
+      for (const [w, h] of [[1280, 720], [901, 700], [900, 700], [375, 667]]) {
+        await page.setViewportSize({ width: w, height: h });
+        await checkEnded('ended-' + w);
+        assert.equal(await toggle.isVisible(), w <= 900);
+        assert.equal(await button('Confirm notes').isVisible(), w > 900);
+      }
+      await page.setViewportSize({ width, height });
+    }
+    if (width <= 900) {
+      assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+      assert.ok(await button('Confirm notes').isHidden());
+      await toggle.press('Enter');
+      await checkEnded('expanded');
+    }
+    assert.match(await field('Examples in your words').inputValue(), /introduced a test plan/);
+    await button('Confirm notes').waitFor();
     await viewport.scrollIntoViewIfNeeded();
     await viewport.hover();
     await page.mouse.wheel(0, -500);
     await button('Scroll to end').waitFor();
     await page.locator('.demo-transcript-navigation [data-active=true]').waitFor();
     await checkEnded('history');
+    const historyTop = await viewport.evaluate((log) => log.scrollTop);
+    await field('Preferences you stated').fill('I prefer a hybrid schedule.');
+    if (width <= 900) {
+      await toggle.click();
+      assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+      await toggle.press('Space');
+      assert.equal(await field('Preferences you stated').inputValue(), 'I prefer a hybrid schedule.');
+    }
+    await page.locator('.review-notes summary').click();
+    await page.locator('.review-notes details p').last().scrollIntoViewIfNeeded();
+    await checkEnded('evidence');
+    assert.equal(await viewport.evaluate((log) => log.scrollTop), historyTop);
+    await page.locator('.review-notes summary').click();
     await click('Scroll to end');
     await page.waitForFunction(() => {
       const log = document.querySelector('#last-session-transcript [role=log]');
       return log.scrollHeight - log.scrollTop - log.clientHeight <= 5;
     });
-    await click('Confirm and end interview');
+    await click('Confirm notes');
     await show('Demo interview complete');
+    await show('I prefer a hybrid schedule.');
     await checkEnded('confirmed');
     assert.equal(stops, 4);
     assert.deepEqual(errors, []);

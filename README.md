@@ -120,7 +120,7 @@ The maintained Community demo uses GitHub Actions for production deployment afte
 1. Only public job data enters a five-minute process cache. A closed or changed posting requires a new selection or review. A running interview uses its original version.
 2. The server processes documents in a disposable worker. The browser keeps the profile in memory. Review expires after 15 minutes. Only approved fields and job facts are shared with Agora and the configured model services at startup. Audio and transcripts are processed by providers with their own retention policies.
 3. Speak in English. Try “I helped six customer teams get started.” Ask about a requirement. Missing details go to a recruiter for clarification by you. The demo sends no messages.
-4. Choose **Request notes** for delivery or re-delivery during the call. Compare against the transcript. Confirm locally, then download or clear. Ending keeps the last transcript and review on the page. Reload or clear removes them. Downloads are separate.
+4. Choose **Request notes** for delivery or re-delivery during the call. After the call, scroll the transcript and notes side by side on desktop. On mobile, expand **Review interview notes** below the transcript. Choose **Confirm notes** to enable the local download. Reload or clear removes them. Downloads are separate.
 
 [ARCHITECTURE.md](ARCHITECTURE.md) · [RECIPE.md](RECIPE.md)
 

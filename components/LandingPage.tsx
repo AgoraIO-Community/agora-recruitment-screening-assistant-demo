@@ -4,6 +4,7 @@ import { InterviewReview } from './InterviewReview';
 import type { StartReview, Role } from '@/lib/interview/contracts';
 import { useInterview } from './useInterview';
 import { type ReactNode } from 'react';
+import { MessagesSquare } from 'lucide-react';
 import { EMPTY_INSPECTION, type InspectionSnapshot } from '@/lib/inspection';
 import type { AgentSignalSnapshot } from '@/lib/agent-signal';
 import { FeedbackDrawer, PostCallFeedback } from './DemoFeedback';
@@ -300,6 +301,7 @@ export default function LandingPage() {
     <InterviewReview
       role={role}
       {...reviewProps}
+      ended={!showConversation}
       final={final}
       ending={ending}
       failure={error}
@@ -507,15 +509,30 @@ function ScenarioShell({
                 )}
               </div>
             </div>
-            {review}
-            <ConversationPanel
-              id="last-session-transcript"
-              name={scenario.name}
-              messages={inspection.messages}
-              pending={false}
-              voiceState="ended"
-              className="demo-conversation"
-            />
+            <div className="ended-review">
+              <section className="interview-card ended-transcript" aria-labelledby="transcript-title">
+                <h3 id="transcript-title">
+                  <MessagesSquare size={18} aria-hidden="true" />
+                  Transcript
+                  <small>
+                    {inspection.messages.length} {inspection.messages.length === 1 ? 'message' : 'messages'}
+                  </small>
+                </h3>
+                {inspection.messages.length ? (
+                  <ConversationPanel
+                    id="last-session-transcript"
+                    name={scenario.name}
+                    messages={inspection.messages}
+                    pending={false}
+                    voiceState="ended"
+                    className="demo-conversation"
+                  />
+                ) : (
+                  <p>No transcript was captured for this session.</p>
+                )}
+              </section>
+              {review}
+            </div>
             <div className="demo-ended-actions">
               <Button variant="outline" disabled={disabled || loading} onClick={onClear}>
                 Start again

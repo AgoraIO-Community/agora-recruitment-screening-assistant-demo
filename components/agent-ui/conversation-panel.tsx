@@ -93,7 +93,7 @@ export function ConversationPanel({
           <MessageScroller>
             <MessageScrollerViewport
               role="log"
-              aria-label={`${name} live transcript`}
+              aria-label={`${name} ${voiceState === 'ended' ? 'session' : 'live'} transcript`}
               aria-live="polite"
               tabIndex={0}
               onWheelCapture={(event) => {
