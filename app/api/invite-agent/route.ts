@@ -1,18 +1,25 @@
 import { randomInt } from 'node:crypto';
-import { NextRequest, NextResponse } from 'next/server';
-import {
-  AgoraClient,
-  Agent,
-  Area,
-  DeepgramSTT,
-  MiniMaxTTS,
-  OpenAI,
-} from 'agora-agents';
+import { cloudReservation } from '@/lib/interview/cloud-session';
+import { serverless } from '@/lib/interview/runtime';
+import { reserve } from '@/lib/interview/session';
+import { NextRequest } from 'next/server';
+import { AgoraClient, Agent, Area, DeepgramSTT, MiniMaxTTS, OpenAI } from 'agora-agents';
 import { ConvoAITokenBuilder } from 'agora-token';
-import { ClientStartRequest, AgentResponse } from '@/types/conversation';
-import { TOKEN_LIFETIME_SECONDS } from '@/lib/agora';
+import { z } from 'zod';
+import { board } from '@/lib/interview/jobs';
+import { approved } from '@/lib/interview/profile';
+import {
+  connectionSchema,
+  ownerSchema,
+  digest,
+  selectionSchema,
+  readJson,
+  reply,
+  verify,
+} from '@/lib/interview/security';
+import { AGENT_UID_MIN, AGENT_UID_LIMIT, TOKEN_LIFETIME_SECONDS } from '@/lib/agora';
 import { RUNTIME_PROFILE } from '@/lib/runtime-profile';
-import { getScenarioConfig, getScenarioPrompt } from '@/lib/agent-config';
+import { getScenarioConfig, getScenarioPrompt, interviewMessages } from '@/lib/agent-config';
 import { getScenarioTools } from '@/lib/agent-tools';
 
 function requireEnv(name: string): string {
@@ -22,42 +29,93 @@ function requireEnv(name: string): string {
 }
 
 export async function POST(request: NextRequest) {
+  let reservation: ReturnType<typeof reserve> | undefined;
   try {
     // --- 1. Parse request ---
 
-    const body: ClientStartRequest = await request.json();
-    const { requester_id, channel_name } = body;
+    const parsed = z
+      .strictObject({
+        owner: ownerSchema,
+        connection: z.string(),
+        approval: z.string(),
+        job: selectionSchema,
+        consent: z.literal(true),
+        channel_name: z.string().min(1),
+        requester_id: z.string().min(1),
+      })
+      .safeParse(await readJson(request).catch(() => null));
+    if (!parsed.success)
+      return reply({ error: 'Review a role, confirm the profile and consent first.' }, 400);
+    const { owner, connection, approval, job, channel_name, requester_id } = parsed.data;
+    let profile;
+    try {
+      const scope = verify(connection, 'connection', connectionSchema);
+      if (
+        scope.owner !== digest(owner) ||
+        scope.channel !== channel_name ||
+        scope.uid !== requester_id
+      )
+        throw Error();
+      profile = approved(owner, approval, job, connection);
+    } catch {
+      return reply({ error: 'Profile expired or invalid. Check your details again.' }, 403);
+    }
+    const role = await board.role(job.id).catch(() => undefined);
+    if (!role || role.stale || role.data.hash !== job.hash)
+      return reply(
+        {
+          error:
+            role === null
+              ? 'Role closed. Choose another role.'
+              : 'Posting changed or unavailable. Refresh and review the role again.',
+        },
+        409,
+      );
 
     // Validate required env vars on first request so misconfiguration surfaces
     // with a clear error message rather than a silent failure.
     const appId = requireEnv('NEXT_PUBLIC_AGORA_APP_ID');
     const appCertificate = requireEnv('NEXT_AGORA_APP_CERTIFICATE');
 
-    if (!channel_name || !requester_id) {
-      return NextResponse.json(
-        { error: 'channel_name and requester_id are required' },
-        { status: 400 },
-      );
-    }
-
     // --- 2. Build and start the agent ---
 
     // AgoraClient authenticates API calls to the Agora Conversational AI service.
     // area: change to Area.EU or Area.AP for European or Asia-Pacific deployments.
     const scenario = getScenarioConfig();
-    const scenarioTools = getScenarioTools();
-
-    // RTM identities span channels under one App ID. Browser UIDs are below 10,000,000.
+    // Older signed connections may have a browser UID in the new Agent range.
     let agentUid: string;
     do {
-      agentUid = String(randomInt(10_000_000, 0x8000_0000));
+      agentUid = String(randomInt(AGENT_UID_MIN, AGENT_UID_LIMIT));
     } while (Number(agentUid) === Number(requester_id));
 
+    try {
+      if (serverless()) {
+        const scoped = await cloudReservation(channel_name, agentUid);
+        if (!scoped)
+          return reply({ error: 'This interview already started. Use a fresh connection.' }, 409);
+        reservation = scoped;
+      } else reservation = reserve(channel_name);
+    } catch {
+      return reply(
+        { error: 'This call has already started or is unavailable. Retry with a new connection.' },
+        409,
+      );
+    }
+    const { tools: scenarioTools, deliveryKey } = getScenarioTools(
+      channel_name,
+      reservation.id,
+      agentUid,
+    );
+    const enabled = scenarioTools.length > 0;
     // The explicit builder avoids the SDK 2.14 / agora-token 2.0.7
     // positional-argument mismatch that otherwise creates a one-second token.
     const token = ConvoAITokenBuilder.buildToken(
-      appId, appCertificate, channel_name, agentUid,
-      TOKEN_LIFETIME_SECONDS, TOKEN_LIFETIME_SECONDS,
+      appId,
+      appCertificate,
+      channel_name,
+      agentUid,
+      TOKEN_LIFETIME_SECONDS,
+      TOKEN_LIFETIME_SECONDS,
     );
     const client = new AgoraClient({
       area: Area.US,
@@ -70,7 +128,7 @@ export async function POST(request: NextRequest) {
     // Omit vendor API keys for supported models — AgentKit infers reseller presets on start (see Agora Console / billing).
     const agent = new Agent({
       client,
-      instructions: getScenarioPrompt(scenario.id),
+      instructions: getScenarioPrompt(enabled),
       greeting: scenario.greeting,
       failureMessage: 'Please wait a moment.',
       maxHistory: 50,
@@ -94,8 +152,7 @@ export async function POST(request: NextRequest) {
         },
       },
       // RTM is required for transcript events in the browser client.
-      // This first version never enables business tools.
-      advancedFeatures: { enable_rtm: true, enable_tools: false },
+      advancedFeatures: { enable_rtm: true, enable_tools: enabled },
       // Required for browser RTM events:
       // - data_channel: 'rtm' enables RTM delivery path for state/metrics/errors
       // - enable_error_message emits AGENT_ERROR payloads
@@ -123,13 +180,14 @@ export async function POST(request: NextRequest) {
       .withLlm(
         new OpenAI({
           model: RUNTIME_PROFILE.reasoning.model,
+          systemMessages: interviewMessages(role.data, profile, enabled),
           greetingMessage: scenario.greeting,
           failureMessage: 'Please wait a moment.',
           maxHistory: 50,
           tools: scenarioTools.length > 0 ? scenarioTools : undefined,
           params: {
             max_tokens: 1024,
-            temperature: 0.7,
+            temperature: 0.3,
             top_p: 0.95,
           },
         }),
@@ -142,7 +200,7 @@ export async function POST(request: NextRequest) {
         //   failureMessage: 'Please wait a moment.',
         //   maxHistory: 15,
         //   maxTokens: 1024,
-        //   temperature: 0.7,
+        //   temperature: 0.3,
         //   topP: 0.95,
         // }),
       )
@@ -162,6 +220,8 @@ export async function POST(request: NextRequest) {
 
     // remoteUids restricts the agent to only process audio from this user
     const session = agent.createSession({
+      // Provider-enforced uniqueness also covers simultaneous duplicate invites.
+      name: 'screen_' + digest(channel_name).slice(0, 32),
       channel: channel_name,
       token,
       agentUid,
@@ -173,22 +233,21 @@ export async function POST(request: NextRequest) {
 
     const agentId = await session.start();
 
-    return NextResponse.json({
+    return reply({
       agent_id: agentId,
       agent_uid: agentUid,
+      deliveryKey,
+      stop: reservation.activate(agentId),
       create_ts: Math.floor(Date.now() / 1000),
       state: 'RUNNING',
-    } as AgentResponse);
+    });
   } catch (error) {
-    console.error('Error starting conversation:', error);
-    return NextResponse.json(
-      {
-        error:
-          error instanceof Error
-            ? error.message
-            : 'Failed to start conversation',
-      },
-      { status: 500 },
+    reservation?.cancel();
+    if ((error as { statusCode?: number })?.statusCode === 409)
+      return reply({ error: 'This interview already started. Use a fresh connection.' }, 409);
+    return reply(
+      { error: 'Could not start the interview. Check the Agora configuration and retry.' },
+      500,
     );
   }
 }

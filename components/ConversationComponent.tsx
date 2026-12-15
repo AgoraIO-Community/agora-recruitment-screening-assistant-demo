@@ -299,7 +299,7 @@ export default function ConversationComponent({
           rtcEngine: client,
           rtmEngine: rtmClient,
           renderMode: TranscriptHelperMode.TEXT,
-          enableLog: true,
+          enableLog: false,
         });
 
         if (cancelled) {

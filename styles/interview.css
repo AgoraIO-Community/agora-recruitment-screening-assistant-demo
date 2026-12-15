@@ -1,0 +1,311 @@
+html.agent-ui-root .demo-workspace-ready {
+  position: relative;
+  display: block;
+  padding-block: 32px;
+}
+html.agent-ui-root .demo-workspace-ready .demo-sidebar {
+  position: absolute;
+  width: 180px;
+  right: 28px;
+  top: 20px;
+}
+.demo-workspace-ready .demo-signal-canvas {
+  height: 78px;
+}
+html.agent-ui-root .demo-workspace-ready .demo-welcome h2 {
+  font-size: clamp(26px, 3vw, 38px);
+  padding-right: 200px;
+}
+.interview {
+  font-size: 14px;
+  line-height: 1.5;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.interview .demo-lead {
+  max-width: 78ch;
+  padding-right: 8px;
+}
+.intake-grid {
+  min-inline-size: 0;
+  margin: 24px 0 18px;
+  display: grid;
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+  gap: 18px;
+}
+.interview-card {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 22px;
+  border: 1px solid #34343b;
+  background: #17171b;
+  border-radius: 18px;
+  color: #f4f4f5;
+}
+.interview-card h3,
+.interview a,
+.text-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.interview-card h3 {
+  font-size: 17px;
+  letter-spacing: -0.02em;
+  font-weight: 500;
+}
+.interview-card h3 svg {
+  color: #8acaff;
+}
+.interview-card small,
+.interview small,
+.interview-card p {
+  color: #b6b6c0;
+  font-size: 13px;
+}
+.interview-card small,
+.interview small {
+  font-size: 12px;
+}
+.interview-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.interview a,
+.text-action {
+  color: #92cbff;
+  font-size: 13px;
+  cursor: pointer;
+}
+.interview a:hover,
+.text-action:hover,
+.call-actions button:hover {
+  text-decoration: underline;
+}
+.input-modes {
+  display: flex;
+  gap: 4px;
+  border-radius: 10px;
+  background: #0e0e11;
+  padding: 4px;
+}
+.input-modes button {
+  padding: 6px 2px;
+  flex: 1;
+  color: #bbbcc6;
+  font-size: 13px;
+  cursor: pointer;
+}
+.input-modes [aria-pressed='true'] {
+  background: #323238;
+  border-radius: 7px;
+  color: white;
+}
+.interview input:not([type='checkbox']),
+.interview textarea,
+.interview select {
+  padding: 8px 10px;
+  color: #f4f4f5;
+  border-radius: 8px;
+  border: 1px solid #3b3b42;
+  width: 100%;
+  min-width: 0;
+  display: block;
+  font-size: 14px;
+  line-height: 1.45;
+  background: #101013;
+  font-family: inherit;
+  resize: vertical;
+}
+.interview input[type='file'][hidden] {
+  display: none;
+}
+.interview :focus-visible {
+  outline: 2px solid #64bbff;
+  outline-offset: 2px;
+}
+.posting {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.posting strong {
+  font-size: 20px;
+  font-weight: 500;
+}
+.posting-copy {
+  max-height: 295px;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  color: #d4d4d8;
+  font-size: 14px;
+  white-space: pre-line;
+  line-height: 1.7;
+  padding-right: 8px;
+  margin: 6px 0;
+}
+.profile-fields,
+.notes-fields {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.profile-fields label,
+.notes-fields label {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  font-size: 13px;
+  color: #d4d4d8;
+}
+.profile-fields label:nth-child(2),
+.profile-fields label:last-child,
+.profile-fields label:nth-child(4) {
+  grid-column: 1/-1;
+}
+.profile-fields label:nth-child(3) {
+  grid-column: 2;
+  grid-row: 1;
+}
+.approvals {
+  display: grid;
+  gap: 8px;
+  color: #e4e4e7;
+}
+.approvals label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+.approvals input {
+  accent-color: #64bbff;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  flex: none;
+}
+.approvals small {
+  padding-left: 26px;
+}
+.interview [role='alert'],
+.interview.demo-welcome > [role='alert'] {
+  color: #ffb7af;
+  font-size: 14px;
+}
+.review-notes {
+  margin: 18px 0;
+  flex: none;
+}
+.notes-fields span {
+  white-space: pre-line;
+  color: white;
+  font-size: 15px;
+}
+.in-call {
+  display: grid;
+  gap: 5px;
+}
+.call-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+.call-actions button {
+  font-size: 13px;
+  cursor: pointer;
+  padding: 5px 0;
+}
+.demo-session-ended {
+  height: auto;
+}
+.demo-session-ended .demo-conversation {
+  flex: none;
+  height: clamp(150px, 32dvh, 400px);
+}
+.demo-session-ended .ag-transcript,
+.demo-session-ended [data-slot='message-scroller'] {
+  height: 100%;
+}
+.demo-session-ended [data-slot='message-scroller-viewport'] {
+  flex: 1 1 0;
+  max-height: none;
+}
+@media (max-width: 900px) {
+  .intake-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .interview-card {
+    padding: 16px;
+  }
+  .posting-copy {
+    max-height: 150px;
+  }
+  html.agent-ui-root .demo-workspace-ready .demo-sidebar {
+    width: 90px;
+    top: 24px;
+    right: 18px;
+  }
+  html.agent-ui-root .demo-workspace-ready .demo-welcome h2 {
+    padding-right: 92px;
+  }
+  html.agent-ui-root .demo-workspace {
+    padding: 20px 16px;
+  }
+  .interview .demo-lead {
+    max-width: none;
+  }
+  .demo-session {
+    --demo-session-height: max(590px, calc(100dvh - 140px));
+  }
+  .demo-session-heading {
+    min-height: 60px;
+  }
+  .demo-workspace-session .demo-sidebar {
+    width: 100px;
+  }
+  .notes-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .interview input:not([type='checkbox']),
+  .interview textarea,
+  .interview select {
+    font-size: 16px;
+  }
+}
+.posting-pay,
+.profile-sources,
+.skip-link {
+  border-radius: 10px;
+  border: 1px solid #373941;
+  padding: 10px 12px;
+  font-size: 13px;
+  color: #dedee4;
+}
+.posting-pay h4,
+.profile-sources summary {
+  color: #92cbff;
+  font-weight: 500;
+}
+.profile-sources summary {
+  cursor: pointer;
+}
+.profile-sources p,
+.skip-link select {
+  margin-top: 6px;
+}
+.profile-sources p strong {
+  display: block;
+  color: #ececf1;
+  font-weight: 500;
+}
+.skip-link {
+  min-width: 0;
+}

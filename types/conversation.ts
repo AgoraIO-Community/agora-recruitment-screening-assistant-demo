@@ -1,3 +1,4 @@
+import type { Interview } from '@/lib/interview/contracts';
 import type { ReactNode } from 'react';
 import type { AgentSignalSnapshot } from '@/lib/agent-signal';
 import type { InspectionSnapshot } from '@/lib/inspection';
@@ -8,21 +9,29 @@ export interface AgoraTokenData {
   uid: string;
   channel: string;
   agentId?: string;
-  agentUid?: string;
+  agentUid: string;
+  stop: string;
+  connection: string;
+  owner: string;
+  deliveryKey: string;
   startedAt?: number;
 }
 
-export interface ClientStartRequest {
+export interface ClientStartRequest extends Interview {
+  connection: string;
   requester_id: string;
   channel_name: string;
 }
 
 export interface StopConversationRequest {
+  stop: string;
   agent_id: string;
 }
 
 export interface AgentResponse {
   agent_uid: string;
+  stop: string;
+  deliveryKey: string;
   agent_id: string;
   create_ts: number;
   state: string;

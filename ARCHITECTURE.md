@@ -1,8 +1,42 @@
-# Recruitment Screening Assistant Architecture
+# Recruitment Screening Assistant architecture
 
-## Components
+## Public job reference
 
-The browser uses Agora RTC for audio and RTM for transcript and Agent events. Next.js only signs credentials and starts/stops the managed Agent. No business session, data API, local file store or persistent application database is required. Native Node.js, Docker and a Next.js-compatible serverless deployment use the same conversation flow. Actual hosted voice acceptance remains a separate check.
+`GET /api/jobs` and `GET /api/jobs?id=<uuid>` use [the public Agora board](https://ats.rippling.com/agora/jobs) linked from [Agora Careers](https://www.agora.io/en/careers/open-positions/). The unauthenticated JSON endpoints are observed integrations with no guaranteed API contract. Only the fixed Agora board, canonical UUID links and non-redirected requests are accepted. `lib/interview/jobs.ts` merges locations, caps responses, extracts bounded plain role text separately from labels and hashes the normalized posting. No application questionnaire, ATS token or candidate API participates.
+
+List and detail caches are process-local, capped at 128 entries each and coalesce in-flight reads. Freshness lasts five minutes. Detail entries are keyed by UUID. A change in list metadata forces revalidation. Failure preserves the whole dated prior snapshot. Normalized published pay ranges include each location, currency, period and remote flag and participate in the posting hash. A successful empty list or explicit removal is distinct. Start checks the current server snapshot against the hash the candidate saw, refusing closed, stale or changed roles. The running Agent keeps the original snapshot. A later external posting can differ.
+
+## Profile and consent
+
+`POST /api/candidate-intake` requires a random page identifier. Uploads use the PDF MIME type, an extension-only header and a bounded binary body. The server verifies the signature, size and trailer. A separate disposable Node 24 process reads stdin with an empty application environment, a file read allowlist, 96 MiB old-space and 128 MiB WebAssembly memory limits. Two concurrent workers per process, 6.5 seconds each. On Vercel, the child runs the pinned PDF structure checker in QuickJS compiled to WebAssembly. It receives a byte array without any guest imports, host callbacks, network, application environment or module loader. The PDFium browser build runs under a separate WASM boundary with an allowlist of memory-only runtime imports. The disposable Node process has explicit read paths and no application credentials. Vercel uses guest capability isolation. It does not require kernel sandbox permissions or a compiler. macOS and self-hosted Linux additionally keep their network-denial probes and sandbox-exec or seccomp launcher. An unavailable sandbox, missing assets or a failed check returns a paste/sample fallback. No temporary document files are created. The worker exits on success, rejection or timeout.
+
+The structural pass uses pdf-lib to walk parsed dictionaries, including compressed objects. It strips simple HTTPS and email link annotations and serializes a sanitized copy in memory before rendering. It rejects alternate actions, chained actions, unsafe schemes, encryption, attachments and unsupported objects. PDFium WebAssembly renders without annotations and compares pixels with and without text. Glyphs require visible ink, size, page bounds, supported fill, opacity and unclipped geometry. No metadata or annotation strings enter the profile. The conservative checks can reject legitimate designs, linked exports and unusual fonts. They cannot prove visual equivalence for arbitrary fonts or prevent every adversarial document. Keep both dependencies patched. Use host-level process isolation, resource quotas and egress controls for public deployments. When the worker cannot run, paste text or use the sample. No OCR, URLs or external parsing service.
+
+Production builds copy the worker, browser assets and pinned QuickJS CommonJS entry points into a private `.next-pdf` directory. The intake trace includes regular files so the child process has no dependency on build-machine pnpm links. Preview failures log only stage, exit status, signal, duration and Node version. The client always receives a generic rejection.
+
+Paste, extraction and edits pass normalization, control and instruction checks, contact filtering and strict field limits. The review maps bounded work statements, date ranges and skills to extracted text lines. It reports discarded lines and limits without returning private text. Edited fields lose their source reference. As with any heuristic extraction, the candidate must check the results. A review proof binds a digest of the exact normalized fields to this page. A separate explicit approval signs the validated fields, job ID/hash and digest of this call’s connection proof. Each proof expires after 15 minutes. Signing provides integrity only. Keep the owner and envelopes in memory and out of logs, URLs, transcript exports and analytics. A signature proves processing provenance, never truth, identity or the absence of injection.
+
+## Start, tools and review
+
+Each invite assigns a random Agent UID in the range 10,000,000 through 2,147,483,647. New browser UIDs stay below 10,000,000. The Agent RTC and RTM token, SDK session, channel lookups and signed tool callbacks use the same UID. The invite returns it as `agent_uid` for the browser to identify the interviewer and address RTM commands. The provider's separate `agent_id` identifies the running session for encrypted deliveries and signed stop requests.
+
+LandingPage obtains a random server-selected UID/channel and a signed renewal scope, logs in and subscribes to RTM before inviting. The invite endpoint checks identity, consent, approval, schema and role before calling the SDK. `lib/agent-config.ts` supplies stable system instructions plus a separate user-role JSON reference. The server never supplies an original document to the Agent. Interview topics cover background, role-specific experience, logistics, role questions and review. Only published facts support role answers.
+
+With all three tool settings, `lib/agent-tools.ts` declares synchronous REST tools. The server selects the HTTPS origin. The model controls only typed arguments. Each callback carries a short-lived signed header binding the channel, per-call encryption key and one tool. `/api/interview-tool` validates arguments and sends an encrypted payload via [Signaling channel messages](https://docs.agora.io/en/api-reference/api-ref/signaling/channel-message) with history disabled. A successful result only confirms RTM acceptance. No polling, durable retry or delivery guarantee. The browser checks sender, channel, AES-GCM authentication and event shape. Self-hosted single-process deployments additionally check a bounded in-memory registry, sequential delivery, and pending operations. The registry holds only short-lived authorization metadata.
+
+### Vercel functions
+
+Vercel automatically selects the distributed path at build or runtime. Functions share a server-side signing secret or the App Certificate. An unavailable key fails closed. No sticky routing, Redis or persistent candidate store is required. The upload cap is 4,500,000 bytes to respect the [default function limit](https://vercel.com/docs/functions/limitations). Self-hosted uploads allow 5,000,000 bytes.
+
+A fresh signed channel, deterministic Agent name and the Agora Agents SDK provide lifecycle checks. Invite looks for existing agents for the channel, including stopped agents. Concurrent invites use the same provider-enforced name. Each signed callback queries the channel again without caching or fetching history. Only one RUNNING agent qualifies. Rejected, ambiguous and unavailable lookups cannot publish. A signed stop proof binds the runtime Agent ID and is usable from any instance. The browser also checks that the encrypted event identifies the exact Agent returned by invite. Retries use a digest of session and tool call ID. Duplicate publications are possible across instances. The browser drops repeated IDs and uses server timestamps to suppress late topic and summary changes. There is no global event counter. Provider status propagation, simultaneous stop and delivery, and clock skew can affect ordering. The browser discards updates after stop. Check provider access, rate limits, authentication and retention before public use.
+
+After RTM reconnect, the browser restores the interview channel subscription if the SDK lost it. With tools enabled, reconnect or a detected local sequence gap requests current progress and a new summary from this call's Agent. Manual sync retries a failed subscription before sending. Recovery depends on the Agent responding. No durable messages or answer history are stored. Completed candidate turns produce an editable transcript draft even when the provider tools are unavailable. A two-minute warning requests a fresh summary before the ten-minute deadline. Agent selections must match complete turns. After explicit corrections, automatic candidate excerpts conservatively start at the correction. Earlier statements are still available for human review in the transcript. Skips are keyed to questions. Only later candidate turns qualify for linking and the candidate can undo a link.
+
+Drafts use complete turns for evidence. The browser distinguishes controls from statements within a turn and checks candidate questions against the adjacent reply. Both prompt modes limit recruiter follow-up to unresolved questions the candidate actually asked. The spoken recap and browser draft are generated independently.
+
+Skip targets the current finalized interviewer turn ending in a question mark. If no such turn is available, the button requests the next question. A spoken skip or a replayed progress event needs a matching question immediately followed by a skip request. The browser rechecks the turn ID and text after transcript revisions. A confirmed skip remains open until linked to a later statement. Agent summaries can add exact interviewer questions unless a candidate statement already follows. Automatic classification is heuristic and the candidate can correct every field.
+
+The local JSON download distinguishes candidate edits from transcript quotes and references their source turns. Stop clears session keys and live profile state. The last transcript, Inspector and notes remain in page memory for review. Clear or reload to erase them. Page exit requests best-effort stop. Provider retention and user downloads are separate. No tool can send mail, fetch a supplied URL, submit a handoff, rank candidates or create an ATS record.
 
 ## Session time limit
 
@@ -10,53 +44,9 @@ LandingPage enforces a ten-minute browser session deadline from successful start
 
 The conversation header shows a small, muted countdown (10:00 left) immediately before the connection status. The last minute is highlighted, with an automatic-stop notice for screen readers. At the deadline the timer stays at 00:00 until stopping succeeds. Screen readers do not announce every tick.
 
-## Start and stop
+## Ownership and deployment
 
-The page requests an RTC/RTM token and starts the managed Agent using requester_id and channel_name. RTM is ready before the RTC conversation component mounts. End conversation stops the Agent, logs out RTM and unmounts hook-owned media. No customer, shopping, follow-up or event session participates in startup.
-
-## State
-
-Scenario instructions and static public reference material are bundled with the app. Current-call transcript, activity and Inspector state live in browser memory. There is no business Map, writable result file, business API or application database.
-
-## Ownership and invariants
-
-LandingPage owns bootstrap and RTM. ConversationComponent owns RTC/toolkit subscriptions and uses the StrictMode guard. Preserve local-user UID normalization and interrupted turns. Token, invite and stop routes own privileged operations. lib/agent-tools.ts always returns an empty list.
-
-## Deployment
-
-The browser uses Agora RTC for audio and RTM for transcript and Agent events. Next.js only signs credentials and starts/stops the managed Agent. No business session, data API, local file store or persistent application database is required. Native Node.js, Docker and a Next.js-compatible serverless deployment use the same conversation flow. Actual hosted voice acceptance remains a separate check.
-
-Supply NEXT_PUBLIC_AGORA_APP_ID at build and runtime and keep NEXT_AGORA_APP_CERTIFICATE server-only. No persistent volume is required. Synthetic verification does not prove real speech or hosted reachability.
-
-## Usage FAQ ownership
-
-`components/ScenarioFaq.tsx` owns static usage answers; `styles/faq.css` owns disclosure styling, scrolling and transitions. Its header trigger and content share a Radix Dialog root in `LandingPage`. Dialog handles focus trapping, Escape/backdrop dismissal and returning focus to the trigger. FAQ has no session or business API calls.
-
-## Conversation behavior
-
-### What the assistant helps with
-
-Run a focused Support Engineer screening conversation using the supplied role and question bank. If the caller already gave their background or a concrete example, start from that evidence instead of restarting the interview.
-
-Explain the purpose and ask readiness once. Ask one question at a time. Cover incident ownership, API troubleshooting, network diagnosis, prioritization, customer communication and prevention, but use follow-ups when the answer leaves an important evidence gap rather than mechanically reading every question.
-
-Distinguish what the candidate personally did from what the team did. Ask for the evidence that narrowed the issue, the action they took and how recovery was verified. If an answer is broad, request one concrete example or the next diagnostic step; accept a correction and update the recap.
-
-Use the question bank's follow-ups and evidence framework to examine reasoning. A credible answer can include uncertainty and a plan to test it. Do not coach the candidate into an ideal answer and then attribute that answer to them.
-
-If asked about the role, explain the defined requirements and tasks. When the candidate has less experience or a missing skill, discuss that fact neutrally and allow relevant transferable experience; do not declare a pass, rejection or advancement.
-
-Respect thinking pauses, skipped questions and a request to end. At recap, separate the candidate's reported evidence, unverified claims and unanswered topics. Leave hiring decisions to a human; the recap is spoken and is not saved to a recruiting system.
-
-### Reference material and date context
-
-Configured scenario reference, explicitly separate from live business records.
-
-`lib/scenario-knowledge.ts` supplies the public material. `lib/prompt-context.ts` supplies concise conversation rules, the current business-local date, an explicit IANA time zone and date-correct UTC offset, and a 28-day calendar. Dates in that calendar are not availability. Clarify an ambiguous relative date once and preserve corrected details.
-
-### Capability boundary
-
-The Support Engineer role is a configured example, and candidate answers exist only in this conversation. No ATS, resume store, candidate profile or application record is connected. Do not request identity documents, age, family information, health information, secrets or customer credentials. Do not fabricate experience, infer protected characteristics, score hiring suitability, make an employment decision, save answers, schedule an interview or claim stage advancement. A spoken communication example does not certify writing ability or language proficiency.
+LandingPage owns RTM, renewal, the guarded deadline and stop. ConversationComponent retains the StrictMode guard, stable RTC client, hook-owned tracks, local UID remapping, interruptions and transcript follow state. Inspector and Build remain manual. FAQ uses a keyboard-accessible drawer. Use a Node runtime with child processes and local WASM assets. The Next standalone trace includes the worker and dependencies. Vercel uses the standard 4.5 MB limit. Use the same server-only signing key across instances. No persistent volume, Redis or database is needed.
 
 ## Token lifetime compatibility
 

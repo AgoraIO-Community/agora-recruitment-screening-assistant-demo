@@ -4,7 +4,7 @@
 
 この文書のみを日本語に翻訳しています。アプリの画面と音声会話は英語です。以下の発話例は英語で話してください。日本語訳は意味を確認するためのものです。
 
-Agora と Next.js で構築した採用スクリーニングの音声 AI デモです。サポートエンジニア職の面接例を試し、追加質問に回答して、回答の要約を依頼できます。
+Agora の公開求人と架空のサンプルまたは本人が確認したプロフィールで、ブラウザーから一次音声面接を練習できます。公開デモや配布版はこのコードと異なる場合があります。
 
 **[デモを試す →](https://agora-recruitment-screening-assista.vercel.app/?utm_source=github&utm_medium=referral&utm_campaign=recipes_top10&utm_content=readme_live_demo_v1)**
 
@@ -22,10 +22,10 @@ Agora と Next.js で構築した採用スクリーニングの音声 AI デモ�
 
 ## 機能
 
-- **職種別の質問：** 障害対応での担当範囲、API の調査、ネットワーク、優先順位、顧客対応を話し合います。
-- **根拠を確認する追加質問：** 自身で観察、変更、検証した内容を説明します。
-- **柔軟な回答：** 情報の訂正、質問のスキップ、面接終了を依頼できます。
-- **面接の要約：** 回答した事例と未回答のテーマをまとめます。
+- [Rippling の公開求人](https://ats.rippling.com/agora/jobs) から職種を選び、出典と取得時刻を確認します。古い場合は更新してください。
+- 架空の例、匿名化した経歴の貼り付け、テキスト PDF（LinkedIn のエクスポートを含む）に対応します。抽出内容は修正して再確認できます。
+- 自分の事例を話し、質問のスキップ、聞き直し、求人に関する質問、終了ができます。
+- 事実と未回答の項目を確認し、修正後に JSON を端末へ保存できます。採点、採用判断、応募、候補者データベースはありません。
 - **音声と文字起こし：** 声で回答し、認識された会話を確認できます。
 - **フィードバック：** 通話後に使い心地と作りたいものを伝えられます。用途が合わない場合は、開始ボタンの下の **Don't see your use case?** を選びます。セルフホストの場合は、`lib/submit-feedback.ts` で送信先を設定すると回答を収集できます。
 
@@ -81,6 +81,10 @@ fi
 ```dotenv
 NEXT_PUBLIC_AGORA_APP_ID=your_agora_app_id
 NEXT_AGORA_APP_CERTIFICATE=your_agora_app_certificate
+INTERVIEW_TOOL_ORIGIN=
+AGORA_CUSTOMER_ID=
+AGORA_CUSTOMER_SECRET=
+INTERVIEW_SIGNING_SECRET=
 ```
 
 デフォルトの音声・言語モデルには別途 API キーは不要です。App Certificate はサーバー専用です。`.env.local` に保存し、ブラウザーのコードに公開しないでください。設定例は [env.local.example](env.local.example) を参照してください。
@@ -89,12 +93,20 @@ NEXT_AGORA_APP_CERTIFICATE=your_agora_app_certificate
 
 ```bash
 pnpm run doctor
-pnpm run dev
+pnpm run dev --port 3212
 ```
 
-[http://localhost:3000](http://localhost:3000) を開き、**Start screening interview** を選んでマイクの使用を許可します。必要に応じて要約を依頼し、終了ボタン（**End session**）で通話を終えます。
+音声には最初の 2 項目と Conversational AI、Signaling が必要です。話題の進捗、要約、音声での終了要求には、サーバー側で `INTERVIEW_TOOL_ORIGIN`（末尾のスラッシュを除いた公開 HTTPS オリジン）、Agora REST の `AGORA_CUSTOMER_ID` と `AGORA_CUSTOMER_SECRET` を設定します。エージェントから `/api/interview-tool` に接続できる必要があります。localhost だけではコールバックを受信できません。未設定時は口頭の要約、文字起こしから自動生成されるローカルの下書き、終了ボタンを使います。任意の `INTERVIEW_SIGNING_SECRET` は 32 バイト以上のランダムな共有鍵を推奨します。既定ではサーバー証明書から署名を生成します。秘密情報を公開しないでください。
+
+http://localhost:3212 で求人と経歴を確認し、本人確認と同意のチェックを入れ、**Start screening interview** を選びマイクを許可します。
 
 各セッションは10分後に自動終了します。続けるには Start again を選択してください。
+
+採用担当者への確認事項には、自分が尋ねた求人に関する質問のうち、まだ回答を得ていないものだけが含まれます。**Skip** を押すと次に進みます。面接官の直前の質問が完結している場合にのみ、下書きにスキップした質問が記録されます。特に面接官の発言を遮った場合は、確定前に内容を確認してください。発言を全文引用するため、経験の例に話題の変更を求める言葉が含まれる場合があります。
+
+公開給与を勤務地別に表示します。抽出元の行と除外件数を確認できます。通常の Web とメールのリンク注釈は宛先にアクセスせずに削除します。スキップした質問は後から回答に関連付けたり未回答に戻したりできます。候補者の発言全体を根拠にし、本人が修正した部分を区別します。残り 2 分で新しい要約を要求します。**Sync topic** で進捗と要約を再要求できます。
+
+Vercel では経歴処理、開始、コールバック、終了を別々の Node 24 インスタンスで実行できます。署名鍵または App Certificate を統一し、チャネル別の Agora Agent 一覧取得を有効にします。稼働中の Agent が 1 件の場合のみメッセージを配信し、ブラウザーが操作 ID の重複を除外します。PDF はサーバー上の WebAssembly サンドボックスで処理されます。セルフホストでは macOS sandbox-exec または Linux seccomp も使用し、Linux のインストールには C コンパイラと Linux ヘッダーが必要です。失敗時は貼り付けかサンプルを使ってください。
 
 <a id="deployment"></a>
 
@@ -114,24 +126,13 @@ Community の公式デモは、GitHub Actions で検証に成功した後に本�
 
 ## 使い方
 
-1. **面接を開始：**  **Start screening interview** を選び、マイクの使用を許可します。
-2. **経験を共有：** 経歴と具体的なサポート業務の事例を説明します。
-3. **追加質問に回答：** 観察したこと、実施したこと、検証したことを説明します。
-4. **要約を確認：** 要約、回答の訂正、面接終了を依頼します。
 
-### アーキテクチャ
+1. 公開求人のみプロセス内で 5 分間キャッシュします。掲載終了や変更時は選び直すか再確認します。面接中の求人内容は固定されます。
+2. サーバーの一時プロセスで文書を処理し、ブラウザーのメモリで確認します。確認の有効期間は 15 分です。開始時に確認済みの項目と求人情報を Agora と設定したモデルサービスに渡します。音声と文字起こしには各社の保持方針が適用されます。
+3. 英語で “I helped six customer teams get started.” と話し、求人の要件を質問します。不明点はご自身で採用担当者に確認してください。デモからの連絡はありません。
+4. 通話中に **Request notes** で要約を要求または再送し、文字起こしと照合して修正します。確認後にダウンロードできます。通話終了後は直近の文字起こしとメモがページに残ります。再読み込みやクリアで消えます。保存済みファイルは別途管理してください。
 
-```mermaid
-flowchart TB
-  Browser[ブラウザーの音声画面] <-->|RTC 音声| Agent[Agora 音声 AI Agent]
-  Agent -->|RTM 文字起こしとイベント| Browser
-  Browser -->|開始と停止のリクエスト| Server[Next.js サーバー]
-  Server -->|RTC と RTM のトークン| Browser
-  Server -->|開始と停止| Agent
-  Reference[同梱のシナリオ資料] -->|プロンプトのコンテキスト| Server
-```
-
-Next.js がブラウザー用トークンを発行し、Agora Agent の起動時にシナリオの指示を渡します。会話はプロンプトに基づき、実際の業務システムには接続していません。詳細は [ARCHITECTURE.md](ARCHITECTURE.md) を参照してください。
+[ARCHITECTURE.md](ARCHITECTURE.md) · [RECIPE.md](RECIPE.md)
 
 <a id="faq-and-limitations"></a>
 
@@ -139,35 +140,19 @@ Next.js がブラウザー用トークンを発行し、Agora Agent の起動時
 
 ## よくある質問
 
-### 試すには採用管理システムが必要ですか？
+### どのファイルに対応しますか？
 
-いいえ。サポートエンジニア職と面接質問のサンプルを同梱しています。
+テキスト PDF は Vercel では 4.5 MB、セルフホストでは 5 MB までです。いずれも 10 ページ、30,000 文字までです。[LinkedIn のデスクトップ版からの出力](https://www.linkedin.com/help/linkedin/answer/a541960/) にも同じ検査を適用します。スキャン、暗号化、未対応のアクション、不明な表示形式、疑わしい指示を含む場合は、見える経歴を貼り付けるかサンプルを使用してください。URL の取得、OCR、DOCX には対応しません。ファイルの拒否は採用評価とは無関係です。
 
-### 面接はどう始めますか？
+### 機能が利用できない場合は？
 
-準備ができたことを伝え、サポート業務の経験を説明します。具体的な事例で、観察、自身の行動、結果の確認方法を話してください。仮定の事例であると明示して練習することもできます。
-
-### 質問を飛ばしたり回答を訂正したりできますか？
-
-はい。スキップ、一時停止、以前の回答の訂正、終了を伝えてください。事例と未回答テーマの要約を依頼できます。要約は採用の評価点や採否判断ではありません。
-
-### 音声セッションを開始できないのはなぜですか？
-
-ブラウザーのマイク権限、入力機器、Agora App ID、App Certificate、Conversational AI の利用権限を確認します。localhost または HTTPS を使ってください。`pnpm run doctor` でローカル設定を確認し、画面のエラーに従って再試行します。
-
-### 会話のコピーを保存できますか？
-
-はい。Inspector で **Export session evidence** を選び、現在または直前の通話を JSON でダウンロードできます。次の通話やページ更新の前にエクスポートしてください。
+求人、確認状態、マイク、HTTPS または localhost、プロジェクトの権限と `pnpm run doctor` を確認します。求人は変わる場合があります。子プロセスと WASM を使える Node.js 環境が必要です。ホスティング側のサイズ制限も適用されます。Inspector では文字起こしを含む診断情報を別途出力できます。安全に保管してください。
 
 <a id="customize"></a>
 
-### 実際の業務に近づけるにはどうしますか？
+### カスタマイズとテスト
 
-[RAG](https://docs.agora.io/en/ai/build/custom-model-integration/custom-llm)、[ツール呼び出し](https://docs.agora.io/en/ai/build/tools/custom-tools)、[MCP](https://docs.agora.io/en/ai/build/tools/mcp-tools) で独自のナレッジベースや業務サービスに接続します。 ツールを追加する際は [Agent 設定](app/api/invite-agent/route.ts)で `advancedFeatures.enable_tools` を `true` にします。
-
-### 自分の用途に合わせるにはどうしますか？
-
-用途に合わせて Agent のプロンプト、業務ツール、インターフェースを変更します。
+質問は `lib/agent-config.ts`、画面文言は `lib/presentation.ts` で変更できます。サーバーの権限確認は維持してください。`pnpm run verify` と、別途 `pnpm run verify:docker` を実行します。開発サーバーを起動し、Chrome で `node scripts/browser-interview.mjs` を実行します。公開求人、架空の経歴、模擬 SDK を使用します。実際の音声とコールバックは別途確認してください。
 
 ## ライセンスと出典
 
