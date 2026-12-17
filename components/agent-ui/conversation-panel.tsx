@@ -129,7 +129,7 @@ export function ConversationPanel({
                       >
                         <MessageContent>
                           <MessageHeader>
-                            {message.role === 'user' ? 'You' : 'Assistant'}
+                            {message.role === 'user' ? 'You' : 'Interviewer'}
                             {message.createdAt && (
                               <time
                                 className="ml-2 font-normal"

@@ -5,7 +5,7 @@ export const presentation: ScenarioPresentation = {
   "id": "08-recruitment-screening",
   "name": "Recruitment Screening Assistant",
   "purpose": "First-round voice interview practice",
-  "summary": "Practice a 10-minute voice interview for an Agora opening. Review and download your notes when you finish.",
+  "summary": "Practice a 10-minute voice interview for an Agora role, then review and download your notes.",
   "featuresHeading": "In this conversation",
   "features": [
     {

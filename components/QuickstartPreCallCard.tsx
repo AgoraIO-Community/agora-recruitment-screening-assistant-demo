@@ -3,7 +3,22 @@
 import { pdfLimit } from '@/lib/interview/runtime';
 import { payLabel } from '@/lib/interview/pay';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, BriefcaseBusiness, FileText, Loader2, Mic, RefreshCw } from 'lucide-react';
+import {
+  ArrowUpRight,
+  BriefcaseBusiness,
+  Building2,
+  ChevronDown,
+  ClipboardPaste,
+  FileText,
+  FileUp,
+  Loader2,
+  MapPin,
+  Mic,
+  PencilLine,
+  RefreshCw,
+  ShieldCheck,
+  UserRound,
+} from 'lucide-react';
 import { Button } from './ui/button';
 import { UseCaseRequestLink } from './DemoFeedback';
 import type { ScenarioPresentation } from '@/lib/presentation';
@@ -18,7 +33,22 @@ import {
   type Snapshot,
 } from '@/lib/interview/contracts';
 
-type Mode = 'Sample' | 'Paste text' | 'Upload PDF';
+const modes = [
+  { label: 'Sample', icon: UserRound },
+  { label: 'Paste text', icon: ClipboardPaste },
+  { label: 'Upload PDF', icon: FileUp },
+] as const;
+type Mode = (typeof modes)[number]['label'];
+const profileOrder: (keyof Profile)[] = ['name', 'dates', 'experience', 'skills', 'evidence'];
+const placeholders: Profile = {
+  name: 'Add a name',
+  dates: 'Add dates',
+  experience: 'Describe a role or project',
+  skills: 'Add relevant skills',
+  evidence: 'Give an example of your work',
+};
+const postingHeading =
+  /^(about (the role|us|agora|you)|role overview|what (you['’]ll|you will|we) .{1,35}|responsibilities|qualifications|requirements|benefits):?$/i;
 const date = (time: number) =>
   new Date(time).toLocaleString('en-US', {
     month: 'short',
@@ -29,6 +59,49 @@ const date = (time: number) =>
     timeZoneName: 'short',
   });
 const fallback = 'Could not process this input. Paste visible work experience or use the sample.';
+
+function JobDescription({ description }: { description: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const [clipped, setClipped] = useState(false);
+  const copy = useRef<HTMLDivElement>(null);
+  const lines = description.split('\n');
+
+  useEffect(() => {
+    const element = copy.current;
+    if (!element) return;
+    const observer = new ResizeObserver(() => {
+      setClipped(element.scrollHeight > element.clientHeight);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <>
+      <div
+        ref={copy}
+        className="posting-copy"
+        tabIndex={0}
+        aria-label="Job description"
+        id="job-description"
+        data-expanded={expanded}
+      >
+        {lines.map((line, index) =>
+          postingHeading.test(line) ? <h4 key={index}>{line}</h4> : <p key={index}>{line}</p>,
+        )}
+      </div>
+      <button
+        type="button"
+        className="text-action description-toggle"
+        hidden={!expanded && !clipped}
+        aria-controls="job-description"
+        aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}
+      >
+        {expanded ? 'Show less' : 'Full job description'} <ChevronDown size={15} />
+      </button>
+    </>
+  );
+}
 
 async function intake(owner: string, input: object) {
   const headers = new Headers({ 'x-interview-owner': owner });
@@ -201,6 +274,7 @@ export function QuickstartPreCallCard({
   }, [review]);
 
   function changeMode(next: Mode) {
+    if (next === mode && (next !== 'Sample' || draft)) return;
     setMode(next);
     setReview(null);
     setDraft(null);
@@ -264,29 +338,43 @@ export function QuickstartPreCallCard({
     }
   }
 
+  const selection = board?.data.find((job) => job.id === id);
+  const initials = draft?.name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => Array.from(part)[0])
+    .join('')
+    .toUpperCase();
   return (
     <section className="demo-welcome interview">
-      <h2>{scenario.name}</h2>
-      <p className="demo-lead">{scenario.summary}</p>
-      <fieldset className="intake-grid" disabled={busy}>
-        <section className="interview-card">
-          <div className="interview-row">
-            <h3>
-              <BriefcaseBusiness size={18} /> Choose a role
-            </h3>
-            <button
-              className="text-action"
-              type="button"
-              onClick={() => {
-                setRole(null);
-                setConfirmed(false);
-                setRefresh((n) => n + 1);
-              }}
-            >
-              <RefreshCw size={14} /> Refresh
-            </button>
-          </div>
-          {board?.data.length ? (
+      <div className="interview-intro">
+        <h2>{scenario.name}</h2>
+        <p className="demo-lead">{scenario.summary}</p>
+      </div>
+      <fieldset className="interview-card posting" disabled={busy} aria-labelledby="role-heading">
+        <div className="interview-row">
+          <h3 id="role-heading">
+            <BriefcaseBusiness size={18} /> Position
+          </h3>
+          <button
+            className="text-action"
+            type="button"
+            onClick={() => {
+              setRole(null);
+              setConfirmed(false);
+              setRefresh((n) => n + 1);
+            }}
+          >
+            <RefreshCw size={14} /> Refresh
+          </button>
+        </div>
+        {selection && board && (
+          <div className="role-picker">
+            <strong aria-hidden="true">{selection.title}</strong>
+            <span className="change-role" aria-hidden="true">
+              Change role <ChevronDown size={15} />
+            </span>
             <select
               aria-label="Agora role"
               value={id}
@@ -301,228 +389,272 @@ export function QuickstartPreCallCard({
                 </option>
               ))}
             </select>
-          ) : null}
-          {issue ? (
-            <p role="alert">{issue}</p>
-          ) : !board || (id && !role) ? (
-            <p role="status">Loading public jobs…</p>
-          ) : !board.data.length ? (
-            <p>No open roles listed.</p>
-          ) : null}
-          {(outdated || board?.stale || role?.stale) && (
-            <p role="alert">Stale snapshot · Availability unknown. Refresh before starting.</p>
-          )}
-          {role && (
-            <div className="posting">
-              <strong>{role.data.title}</strong>
-              <p>{[role.data.department, ...role.data.locations].filter(Boolean).join(' · ')}</p>
-              {role.data.pay.length > 0 && (
-                <div className="posting-pay">
-                  <h4>Published pay</h4>
-                  {role.data.pay.map((range, i) => (
-                    <p key={i}>{payLabel(range)}</p>
-                  ))}
-                </div>
+          </div>
+        )}
+        {issue ? (
+          <p role="alert">{issue}</p>
+        ) : !board || (id && !role) ? (
+          <p className="intake-loading" role="status">
+            <Loader2 className="animate-spin" size={18} /> Loading public jobs…
+          </p>
+        ) : !board.data.length ? (
+          <p>No open roles listed.</p>
+        ) : null}
+        {(outdated || board?.stale || role?.stale) && (
+          <p role="alert">Stale snapshot · Availability unknown. Refresh before starting.</p>
+        )}
+        {role && (
+          <>
+            <div className="job-meta">
+              {role.data.department && (
+                <span>
+                  <Building2 size={15} /> {role.data.department}
+                </span>
               )}
-              <div className="posting-copy" tabIndex={0} aria-label="Job description">
-                {role.data.description}
+              {role.data.locations.length > 0 && (
+                <span>
+                  <MapPin size={15} /> {role.data.locations.join(', ')}
+                </span>
+              )}
+            </div>
+            {role.data.pay.length > 0 && (
+              <div className="posting-pay">
+                <h4>Published pay</h4>
+                {role.data.pay.map((range, i) => (
+                  <p key={i}>{payLabel(range)}</p>
+                ))}
               </div>
+            )}
+            <JobDescription key={role.data.id} description={role.data.description} />
+          </>
+        )}
+        <div className="interview-row posting-source">
+          <div className="source-links">
+            {role && (
               <a href={role.data.url} target="_blank" rel="noreferrer">
                 Original posting <ArrowUpRight size={14} />
               </a>
-            </div>
-          )}
-          <div className="interview-row">
+            )}
             <a href={boardUrl} target="_blank" rel="noreferrer">
               Agora on Rippling <ArrowUpRight size={14} />
             </a>
-            {board && <small>Fetched {date(role?.fetchedAt ?? board.fetchedAt)}</small>}
           </div>
-        </section>
-        <section className="interview-card">
-          <div className="interview-row">
-            <h3>
-              <FileText size={18} /> Review your experience
-            </h3>
-            <button className="text-action" onClick={onClear}>
-              Clear
-            </button>
-          </div>
-          <div className="input-modes">
-            {(['Sample', 'Paste text', 'Upload PDF'] as const).map((choice) => (
+          {board && <small>Fetched {date(role?.fetchedAt ?? board.fetchedAt)}</small>}
+        </div>
+      </fieldset>
+      <fieldset
+        className="interview-card candidate"
+        disabled={busy}
+        aria-labelledby="profile-heading"
+      >
+        <div className="interview-row">
+          <h3 id="profile-heading">
+            <FileText size={18} /> Your résumé
+          </h3>
+          <div className="input-modes" role="group" aria-label="Experience source">
+            {modes.map(({ label, icon: Icon }) => (
               <button
                 type="button"
-                key={choice}
-                aria-pressed={mode === choice}
-                onClick={() => changeMode(choice)}
+                key={label}
+                aria-pressed={mode === label}
+                onClick={() => changeMode(label)}
               >
-                {choice}
+                <Icon size={15} /> {label}
               </button>
             ))}
           </div>
-          {mode === 'Sample' ? (
-            <p>Fictional candidate · Edit any field to practice.</p>
-          ) : (
+        </div>
+        {mode !== 'Sample' && (
+          <p>
+            Use anonymized experience. Our server checks it in memory and shares only approved
+            fields with interview providers. We never open links or LinkedIn profiles.
+          </p>
+        )}
+        {mode === 'Paste text' && (
+          <>
+            <textarea
+              autoComplete="off"
+              aria-label="Paste experience"
+              rows={5}
+              placeholder="Paste roles, projects, dates and skills"
+              maxLength={30000}
+              value={paste}
+              onChange={(e) => {
+                setPaste(e.target.value);
+                setDraft(null);
+                setReview(null);
+                setConfirmed(false);
+              }}
+            />
+            <Button
+              variant="outline"
+              disabled={!paste.trim()}
+              onClick={() => {
+                void processInput({ action: 'paste', text: paste });
+                setPaste('');
+              }}
+            >
+              Process experience
+            </Button>
+          </>
+        )}
+        {mode === 'Upload PDF' && (
+          <>
             <p>
-              Our server checks your input in memory. Only approved fields go to the interview
-              providers. Use anonymized experience. We never fetch LinkedIn profiles or links.
+              Text PDF or LinkedIn export · Up to {pdfLimit() / 1_000_000} MB, 10 pages and 30,000
+              characters. Simple links are discarded. For scans or active documents, paste visible
+              text.
             </p>
-          )}
-          {mode === 'Paste text' && (
-            <>
-              <textarea
-                autoComplete="off"
-                aria-label="Paste experience"
-                placeholder="Paste roles, projects, dates and skills"
-                maxLength={30000}
-                value={paste}
-                onChange={(e) => {
-                  setPaste(e.target.value);
-                  setDraft(null);
-                  setReview(null);
-                  setConfirmed(false);
-                }}
-              />
+            <Button
+              className="choose-pdf"
+              variant="outline"
+              onClick={() => filePicker.current?.click()}
+            >
+              <FileUp /> Choose a text PDF
+            </Button>
+            <input
+              ref={filePicker}
+              type="file"
+              hidden
+              aria-label="Choose résumé PDF"
+              accept=".pdf,application/pdf"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file) void processInput(file);
+              }}
+            />
+          </>
+        )}
+        {checking && !isLoading && <p role="status">Checking your details…</p>}
+        {message && <p role="alert">{message}</p>}
+        {draft && review && (
+          <>
+            <div className="profile-fields">
+              {profileOrder.map((key) => (
+                <label key={key} className={`profile-${key}`}>
+                  {key === 'name' && (
+                    <span className="candidate-initials" aria-hidden="true">
+                      {initials || <UserRound size={20} />}
+                    </span>
+                  )}
+                  <span>{fields[key]}</span>
+                  {key === 'experience' || key === 'evidence' || key === 'skills' ? (
+                    <textarea
+                      autoComplete="off"
+                      aria-label={fields[key]}
+                      placeholder={placeholders[key]}
+                      rows={key === 'skills' ? 1 : 2}
+                      maxLength={{ experience: 480, evidence: 900, skills: 320 }[key]}
+                      value={draft[key]}
+                      onChange={(e) => {
+                        setDraft({ ...draft, [key]: e.target.value });
+                        setConfirmed(false);
+                      }}
+                    />
+                  ) : (
+                    <input
+                      autoComplete="off"
+                      aria-label={fields[key]}
+                      placeholder={placeholders[key]}
+                      maxLength={{ name: 60, dates: 160 }[key]}
+                      value={draft[key]}
+                      onChange={(e) => {
+                        setDraft({ ...draft, [key]: e.target.value });
+                        setConfirmed(false);
+                      }}
+                    />
+                  )}
+                </label>
+              ))}
+            </div>
+            {mode !== 'Sample' && <small>{review.omissions}</small>}
+            {review.sources.length > 0 && (
+              <details className="profile-sources">
+                <summary>Check extracted lines</summary>
+                <small>
+                  Line numbers refer to the extracted text. Edits replace the original references.
+                </small>
+                {review.sources
+                  .filter((s) => draft[s.field] === review.profile[s.field])
+                  .map(({ field, line, text }, i) => (
+                    <p key={i}>
+                      <strong>
+                        {fields[field]} · Line {line}
+                      </strong>{' '}
+                      {text}
+                    </p>
+                  ))}
+              </details>
+            )}
+            {(dirty || expired) && (
               <Button
                 variant="outline"
-                disabled={!paste.trim()}
-                onClick={() => {
-                  void processInput({ action: 'paste', text: paste });
-                  setPaste('');
-                }}
+                onClick={() => void processInput({ action: 'edit', profile: draft }, true)}
               >
-                Process experience
+                Check changes
               </Button>
-            </>
-          )}
-          {mode === 'Upload PDF' && (
-            <>
-              <p>
-                Text PDF or LinkedIn export · Up to {pdfLimit() / 1_000_000} MB, 10 pages and 30,000
-                characters. Simple links are discarded. For scans or active documents, paste visible
-                text.
-              </p>
-              <Button variant="outline" onClick={() => filePicker.current?.click()}>
-                Choose a text PDF
-              </Button>
-              <input
-                ref={filePicker}
-                type="file"
-                hidden
-                aria-label="Choose résumé PDF"
-                accept=".pdf,application/pdf"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = '';
-                  if (file) void processInput(file);
-                }}
-              />
-            </>
-          )}
-          {checking && !isLoading && <p role="status">Checking your details…</p>}
-          {message && <p role="alert">{message}</p>}
-          {draft && review && (
-            <>
-              <div className="profile-fields">
-                {(Object.keys(fields) as (keyof Profile)[]).map((key) => (
-                  <label key={key}>
-                    {fields[key]}
-                    {key === 'experience' || key === 'evidence' ? (
-                      <textarea
-                        autoComplete="off"
-                        aria-label={fields[key]}
-                        rows={key === 'evidence' ? 3 : 2}
-                        maxLength={key === 'evidence' ? 900 : 480}
-                        value={draft[key]}
-                        onChange={(e) => {
-                          setDraft({ ...draft, [key]: e.target.value });
-                          setConfirmed(false);
-                        }}
-                      />
-                    ) : (
-                      <input
-                        autoComplete="off"
-                        aria-label={fields[key]}
-                        maxLength={{ name: 60, dates: 160, skills: 320 }[key]}
-                        value={draft[key]}
-                        onChange={(e) => {
-                          setDraft({ ...draft, [key]: e.target.value });
-                          setConfirmed(false);
-                        }}
-                      />
-                    )}
-                  </label>
-                ))}
-              </div>
-              <small>{review.omissions}</small>
-              {review.sources.length > 0 && (
-                <details className="profile-sources">
-                  <summary>Check extracted lines</summary>
-                  <small>
-                    Line numbers refer to the extracted text. Edits replace the original references.
-                  </small>
-                  {review.sources
-                    .filter((s) => draft[s.field] === review.profile[s.field])
-                    .map(({ field, line, text }, i) => (
-                      <p key={i}>
-                        <strong>
-                          {fields[field]} · Line {line}
-                        </strong>{' '}
-                        {text}
-                      </p>
-                    ))}
-                </details>
-              )}
-              {(dirty || expired) && (
-                <Button
-                  variant="outline"
-                  onClick={() => void processInput({ action: 'edit', profile: draft }, true)}
-                >
-                  Check changes
-                </Button>
-              )}
-              {expired && <p role="alert">Review expired. Check changes to renew it.</p>}
-            </>
-          )}
-        </section>
+            )}
+            {expired && <p role="alert">Review expired. Check changes to renew it.</p>}
+          </>
+        )}
+        <div className="interview-row profile-footer">
+          <small className="sample-hint">
+            {draft && (
+              <>
+                <PencilLine size={14} />
+                {mode === 'Sample'
+                  ? 'Fictional sample. Edit any field to practice.'
+                  : 'Edit any field before confirming.'}
+              </>
+            )}
+          </small>
+          <button className="text-action" onClick={onClear}>
+            Clear
+          </button>
+        </div>
       </fieldset>
-      <div className="approvals">
-        <label>
-          <input
-            type="checkbox"
-            disabled={!draft || dirty || expired || busy || !role}
-            checked={confirmed}
-            onChange={(e) => setConfirmed(e.target.checked)}
-          />
-          I reviewed these candidate-provided details for this role. They have not been
-          independently verified.
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            disabled={busy}
-            checked={consent}
-            onChange={(e) => setConsent(e.target.checked)}
-          />
-          I agree to a simulated voice interview. Agora and its model providers process my approved
-          profile, voice and notes under their retention policies.
-        </label>
-        <small>
-          Practice only. No scoring, application or recruiter record. Reviews expire in 15 minutes.
-          Reload or clear to erase page data.
-        </small>
+      <div className="interview-start">
+        <div className="approvals">
+          <label>
+            <input
+              type="checkbox"
+              disabled={!draft || dirty || expired || busy || !role}
+              checked={confirmed}
+              onChange={(e) => setConfirmed(e.target.checked)}
+            />
+            I reviewed this profile for the role. Its details are unverified.
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              disabled={busy}
+              checked={consent}
+              onChange={(e) => setConsent(e.target.checked)}
+            />
+            I agree to a practice interview. Agora and its model providers process my approved
+            profile, voice and notes under their retention policies.
+          </label>
+          <small>
+            <ShieldCheck size={15} />
+            No scores, applications or recruiter records. Review expires in 15 minutes. Clear or
+            reload to erase data.
+          </small>
+        </div>
+        <div className="start-controls">
+          {error && <p role="alert">{error}</p>}
+          <div className="demo-welcome-actions">
+            <Button size="lg" disabled={!ready || busy} aria-busy={isLoading} onClick={start}>
+              {isLoading ? <Loader2 className="animate-spin" /> : <Mic />}
+              {isLoading ? 'Connecting…' : error ? 'Retry interview' : scenario.startLabel}
+            </Button>
+            <Button size="lg" variant="outline" onClick={onBuild}>
+              Build Now
+            </Button>
+          </div>
+          <UseCaseRequestLink onOpen={onRequestUseCase} />
+        </div>
       </div>
-      {error && <p role="alert">{error}</p>}
-      <div className="demo-welcome-actions">
-        <Button size="lg" disabled={!ready || busy} aria-busy={isLoading} onClick={start}>
-          {isLoading ? <Loader2 className="animate-spin" /> : <Mic />}
-          {isLoading ? 'Connecting…' : error ? 'Retry interview' : scenario.startLabel}
-        </Button>
-        <Button size="lg" variant="outline" onClick={onBuild}>
-          Build Now
-        </Button>
-      </div>
-      <UseCaseRequestLink onOpen={onRequestUseCase} />
     </section>
   );
 }

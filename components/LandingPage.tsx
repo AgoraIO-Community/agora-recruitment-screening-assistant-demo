@@ -4,7 +4,9 @@ import { InterviewReview } from './InterviewReview';
 import type { StartReview, Role } from '@/lib/interview/contracts';
 import { useInterview } from './useInterview';
 import { type ReactNode } from 'react';
-import { MessagesSquare } from 'lucide-react';
+import {
+  ArrowUpRight, MessagesSquare, NotebookPen, RefreshCw, RotateCcw, SkipForward, Trash2,
+} from 'lucide-react';
 import { EMPTY_INSPECTION, type InspectionSnapshot } from '@/lib/inspection';
 import type { AgentSignalSnapshot } from '@/lib/agent-signal';
 import { FeedbackDrawer, PostCallFeedback } from './DemoFeedback';
@@ -316,24 +318,32 @@ export default function LandingPage() {
       <div className="interview-row">
         <strong>
           {role.data.title}
-          {agoraData?.deliveryKey ? ' · ' + topic : ''}
+          {agoraData?.deliveryKey && <span className="current-topic"> · {topic}</span>}
         </strong>
         <a href={role.data.url} target="_blank" rel="noreferrer">
-          Original posting ↗
+          Original posting <ArrowUpRight size={14} />
         </a>
       </div>
       <div className="call-actions">
-        <button onClick={() => void command('Skip')}>Skip</button>
-        <button onClick={() => void command('Repeat')}>Repeat</button>
+        <button onClick={() => void command('Skip')}>
+          <SkipForward size={14} /> Skip
+        </button>
+        <button onClick={() => void command('Repeat')}>
+          <RotateCcw size={14} /> Repeat
+        </button>
         {agoraData?.deliveryKey && (
           <>
-            <button onClick={() => void command('Sync topic')}>Sync topic</button>
-            <button onClick={() => void command('Request notes')}>Request notes</button>
+            <button onClick={() => void command('Sync topic')}>
+              <RefreshCw size={14} /> Sync topic
+            </button>
+            <button onClick={() => void command('Request notes')}>
+              <NotebookPen size={14} /> Request notes
+            </button>
           </>
         )}
         <a href="#review">Review notes</a>
-        <button disabled={ending} onClick={() => void handleEndConversation('clear')}>
-          End &amp; clear
+        <button className="end-clear" disabled={ending} onClick={() => void handleEndConversation('clear')}>
+          <Trash2 size={14} /> End &amp; clear
         </button>
       </div>
       {!agoraData?.deliveryKey && (

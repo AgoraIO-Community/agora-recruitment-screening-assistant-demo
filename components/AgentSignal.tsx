@@ -39,7 +39,7 @@ export function AgentSignal({
       width = 0,
       height = 0;
     let previousState = current.current.activity.state;
-    let colors = { ink: '#fcf9f8', blue: '#57b5ef', cyan: '#00c9b1' };
+    let colors = { blue: '#57b5ef', cyan: '#00c9b1' };
 
     function draw(now: number, staticFrame = false) {
       frame = 0;
@@ -69,31 +69,18 @@ export function AgentSignal({
       const ratio = Math.min(2, window.devicePixelRatio || 1);
       context!.setTransform(ratio, 0, 0, ratio, 0, 0);
       context!.clearRect(0, 0, width, height);
-      const gap = Math.min(6.5, (width - 28) / 58);
+      const gap = Math.min(6.5, (width - 12) / 50, (height - 6) / 18);
       const cx = width / 2,
         cy = height / 2;
-      context!.strokeStyle = colors.ink;
-      context!.lineWidth = 1.5;
-      context!.beginPath();
-      for (const side of [-1, 1]) {
-        context!.moveTo(cx + side * (gap * 28 - 7), cy - gap * 8);
-        context!.lineTo(cx + side * gap * 28, cy - gap * 8);
-        context!.lineTo(cx + side * gap * 28, cy + gap * 8);
-        context!.lineTo(cx + side * (gap * 28 - 7), cy + gap * 8);
-      }
-      context!.stroke();
       const blend = still ? 1 : 1 - Math.exp(-elapsed * 14);
       for (const p of cells) {
         const { x, y } = p;
         let target = 0;
         if (snapshot.state === 'idle' || snapshot.state === 'ended') {
-          const blink = snapshot.state === 'idle' && !still && clock % 6 > 5.8;
-          target =
-            ((Math.abs(x + 5) <= 1 || Math.abs(x - 5) <= 1) &&
-              Math.abs(y + 1) <= (blink ? 0 : 1)) ||
-            (Math.abs(x) <= 3 && y === 4)
-              ? 0.9
-              : 0;
+          const envelope = Math.exp(-Math.pow(x / 14, 2));
+          const peaks = Math.sin(x * 0.38 + 1.2 + Math.sin(clock) * 0.32) ** 2;
+          const amplitude = envelope * (1.2 + 6 * peaks);
+          target = Math.min(1, Math.max(0, amplitude - Math.abs(y) + 0.6)) * (0.3 + 0.7 * envelope);
         } else if (snapshot.state === 'connecting') {
           if (Math.abs(y) <= 1 && x % 5 === 0 && Math.abs(x) <= 15)
             target =
@@ -125,7 +112,7 @@ export function AgentSignal({
         p.py += (y * (1 - reach) - p.py) * blend;
         if (p.alpha < 0.015) continue;
         context!.globalAlpha = p.alpha;
-        context!.fillStyle = Math.abs(x) <= 2 ? colors.cyan : colors.blue;
+        context!.fillStyle = Math.abs(x) <= 4 ? colors.cyan : colors.blue;
         const size = Math.max(1.8, gap * 0.48);
         context!.fillRect(
           Math.round(cx + p.px * gap - size / 2),
@@ -157,7 +144,6 @@ export function AgentSignal({
     function refresh() {
       const styles = getComputedStyle(canvas!);
       colors = {
-        ink: styles.getPropertyValue('--foreground').trim(),
         blue: styles.getPropertyValue('--signal-blue').trim(),
         cyan: styles.getPropertyValue('--signal-cyan').trim(),
       };

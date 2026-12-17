@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { ChevronDown, NotebookPen } from 'lucide-react';
+import { Check, ChevronDown, Download, NotebookPen } from 'lucide-react';
 import {
   completion,
   summaryLabels,
@@ -73,7 +73,7 @@ export function InterviewReview({
       aria-label="Interview notes"
     >
       <h3>
-        {ended && <NotebookPen size={18} aria-hidden="true" />}
+        <NotebookPen size={18} aria-hidden="true" />
         {ended ? title : 'Review your interview notes'}
       </h3>
       {ended && (
@@ -162,13 +162,15 @@ export function InterviewReview({
           <p role="alert">Remove ratings, decisions, submission claims or links before confirming.</p>
         )}
         {final ? (
-          <Button onClick={download}>Download summary</Button>
+          <Button onClick={download}>
+            <Download /> Download summary
+          </Button>
         ) : (
           <Button
             disabled={ending || !valid || !Object.values(notes).some((s) => s.trim())}
             onClick={onConfirm}
           >
-            {ended ? 'Confirm notes' : 'Confirm and end interview'}
+            <Check /> {ended ? 'Confirm notes' : 'Confirm and end interview'}
           </Button>
         )}
       </div>
