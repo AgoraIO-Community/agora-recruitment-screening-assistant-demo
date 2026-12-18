@@ -54,11 +54,13 @@ Then follow the installation and configuration steps below. The destination must
 
 ### Run Locally
 
-You need Node.js 24, pnpm 9.15.9, and an [Agora project](https://console.agora.io/) with Conversational AI enabled.
+From a parent directory, sign in with the Agora CLI and run `agora init my-app --recipe agora-recruitment-screening-assistant-demo`, then `cd my-app`. Use `--project <project-id>` to select an existing project. Keep the generated `.env.local` and complete the configuration below.
+
+You need Node.js 24, pnpm 9.15.9, and an [Agora project](https://console.agora.io/) with Conversational AI and Signaling enabled.
 
 **1. Install and configure**
 
-Clone or download this repository, then open a terminal in its directory.
+If you skipped the CLI, clone this repository and open a terminal in its directory.
 
 ```bash
 pnpm install --frozen-lockfile
@@ -68,7 +70,7 @@ if [ ! -f .env.local ]; then
 fi
 ```
 
-Create or select a project in [Agora Console](https://console.agora.io/). Open **Manage credentials** and copy its **App ID** and **Primary certificate** into `.env.local` ([instructions](https://docs.agora.io/en/introduction/console-setup)):
+For manual setup, create or select a project in [Agora Console](https://console.agora.io/). Open **Manage credentials** and copy its **App ID** and **Primary certificate** into `.env.local` ([instructions](https://docs.agora.io/en/introduction/console-setup)):
 
 ```dotenv
 NEXT_PUBLIC_AGORA_APP_ID=your_agora_app_id
@@ -151,3 +153,7 @@ Licensed under the [MIT License](LICENSE). Retain the [third-party notices](THIR
 - **[Recipes](https://recipes.agora.io/):** Explore more Agora demos and integrations.
 - **[Docs](https://docs.agora.io/en/ai):** Learn how to build and extend voice agents.
 - **[Console](https://console.agora.io/):** Create projects and manage credentials and usage.
+
+## Embedded preview
+
+Serve the parent page and demo over HTTPS. Delegate microphone access with `allow="microphone"` on the iframe and permit the demo origin in the parent Permissions Policy. Allow a user gesture before voice starts. End voice before closing the preview. Navigation also requests a best-effort agent stop. If microphone access is blocked, open the demo in a new tab. Browser storage may be partitioned by the embedding site.
