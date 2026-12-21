@@ -12,6 +12,7 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   title: getScenarioPresentation().name + ' | Agora',
   description: getScenarioPresentation().summary,
+  alternates: { canonical: 'https://recipes.agora.io/recipes/agora-recruitment-screening-assistant-demo' },
   icons: {
     icon: [
       { url: '/favicon.ico' },
