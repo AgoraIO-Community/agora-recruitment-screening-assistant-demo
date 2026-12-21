@@ -51,6 +51,7 @@ jobs:
       VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
       NEXT_PUBLIC_DEMO_ANALYTICS_ORIGIN: https://agora-recruitment-screening-assista.vercel.app
       NEXT_PUBLIC_DEMO_ANALYTICS_CONTENT_SLUG: agora-recruitment-screening-assistant-demo
+      NEXT_PUBLIC_RECIPE_URL: https://recipes.agora.io/recipes/agora-recruitment-screening-assistant-demo
     steps:
       - uses: actions/checkout@v4
         with:
