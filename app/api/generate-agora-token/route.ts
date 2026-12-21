@@ -17,11 +17,11 @@ async function generateChannelName(): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   const recorded = await readFile('.agora-demo-install-time', 'utf8').catch(() => '');
   const installedAt = recorded.trim();
-  const timestampSeconds =
-    /^[1-9]\d{9}$/.test(installedAt) && Number(installedAt) <= now ? installedAt : now;
+  const installTime =
+    /^[1-9]\d{9}$/.test(installedAt) && Number(installedAt) <= now ? installedAt : 'unknown';
   const random = randomBytes(9).toString('base64url');
   const code = await channelCode();
-  return `top10-recruitment-screening-${timestampSeconds}-${code ? code + '-' : ''}${random}`;
+  return `top10-recruitment-screening-${installTime}-${code ? code + '-' : ''}${random}`;
 }
 
 export async function GET(request: NextRequest) {
