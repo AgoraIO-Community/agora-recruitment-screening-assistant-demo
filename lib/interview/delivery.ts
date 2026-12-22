@@ -54,9 +54,9 @@ export async function openEvent(
       order: remote ? at : sequence!,
       sequence,
     };
-    if (name === 'show_interview_progress')
+    if (name === 'showInterviewProgress')
       return { ...metadata, name, data: events[name].parse(data) };
-    if (name === 'present_interview_summary')
+    if (name === 'presentInterviewSummary')
       return { ...metadata, name, data: events[name].parse(data) };
     return { ...metadata, name, data: events[name].parse(data) };
   } catch {

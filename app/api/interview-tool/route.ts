@@ -12,7 +12,7 @@ const scope = z.strictObject({
   channel: z.string().min(1).max(64),
   agentUid: z.string().refine(isAgentUid),
   deliveryKey: z.string().length(44),
-  name: z.enum(['show_interview_progress', 'present_interview_summary', 'stop_interview']),
+  name: z.enum(['showInterviewProgress', 'presentInterviewSummary', 'stopInterview']),
 });
 
 export async function POST(request: Request) {

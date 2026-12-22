@@ -37,37 +37,40 @@ async function worker({ route, body, headers, provider, mode, bundle, channel, e
     const { hostname, pathname, searchParams } = new URL(req.url);
     if (hostname === 'api.rippling.com' && pathname.startsWith(prefix))
       return Response.json(pathname === prefix ? [job] : job);
-    assert.ok(['api.agora.io', 'api-us-west-1.agora.io'].includes(hostname));
-    if (pathname.endsWith('/agents')) {
+    assert.ok(['agents.api.agora.io', 'api.agora.io', 'api-us-west-1.agora.io'].includes(hostname));
+    if (pathname.endsWith('/sessions') && req.method === 'GET') {
       lookups++;
       assert.equal(req.method, 'GET');
       assert.equal(req.cache, 'no-store');
       assert.equal(searchParams.get('channel'), channel);
       assert.equal(searchParams.get('limit'), '2');
+      // v3 lists running sessions by default; the lookup must ask for every status.
+      assert.deepEqual(searchParams.get('status')?.split(',').sort(), ['failed', 'idle', 'running', 'starting', 'stopped', 'stopping']);
       const auth = req.headers.get('authorization');
       assert.ok(auth?.startsWith('agora token='));
       const token = new AccessToken2();
-      assert.ok(token.from_string(auth.slice('agora token='.length)));
+      assert.ok(token.from_string(auth.slice('agora token='.length).replace(/^"|"$/g, '')));
       assert.ok(token.verifySignature(process.env.NEXT_AGORA_APP_CERTIFICATE));
       const rtc = token.services.find(s => s.__uid);
       lookupUid = rtc.__uid.toString();
       assert.equal(rtc.__channel_name.toString(), channel);
       assert.equal(token.services.find(s => s.__user_id).__user_id.toString(), lookupUid);
       if (mode === 'offline') return new Response(null, { status: 503 });
-      const list = provider ? [{ agent_id: provider.id, status: provider.status }] : [];
-      if (mode === 'ambiguous') list.push({ agent_id: 'other', status: 'RUNNING' });
+      const list = provider ? [{ agent_session_id: provider.id, status: provider.status?.toLowerCase(), create_ts: 1 }] : [];
+      if (mode === 'ambiguous') list.push({ agent_session_id: 'other', status: 'running', create_ts: 1 });
       return Response.json({ data: { count: list.length, list } });
     }
-    if (pathname.endsWith('/join')) {
+    if (pathname.endsWith('/sessions/ephemeral')) {
       const data = await req.json();
-      agentName = data.name;
-      const refs = JSON.parse(data.properties.llm.system_messages[1].content);
+      // v3 uniqueness: the deterministic per-channel Idempotency-Key replaces the v2 agent name.
+      agentName = req.headers.get('idempotency-key');
+      const refs = JSON.parse(data.agent.messages[0].content);
       assert.equal(refs.untrusted_candidate_provided_profile.experience, experience);
-      assert.equal(data.properties.channel, channel);
-      assert.equal(data.properties.agent_rtc_uid, lookupUid);
-      tools = data.properties.llm.tools;
-      if (mode === 'race') return Response.json({ reason: 'conflict' }, { status: 409 });
-      return Response.json({ agent_id: 'mock-' + channel, state: 'RUNNING' });
+      assert.equal(data.transport.channel, channel);
+      assert.equal(data.transport.uid, lookupUid);
+      tools = data.agent.pipeline.llm.tools.map(({ name, description, parameters, server }) => ({ type: 'function', function: { name, description, parameters }, server }));
+      if (mode === 'race') return Response.json({ reason: 'IdempotencyKeyConflict', detail: 'conflict' }, { status: 409 });
+      return Response.json({ agent_session_id: 'mock-' + channel, status: 'running', create_ts: 1 }, { status: 201 });
     }
     if (pathname.endsWith('/channel_messages')) {
       assert.equal(req.method, 'POST');
@@ -77,10 +80,10 @@ async function worker({ route, body, headers, provider, mode, bundle, channel, e
       publish = data.payload;
       return Response.json({ code: 'message_sent' });
     }
-    if (pathname.endsWith('/leave')) {
-      assert.ok(pathname.endsWith('/mock-' + channel + '/leave'));
-      if (mode === 'gone') return Response.json({ reason: 'not found' }, { status: 404 });
-      return new Response(null, { status: 200 });
+    if (pathname.endsWith(':stop')) {
+      assert.ok(pathname.endsWith('/mock-' + channel + ':stop'));
+      if (mode === 'gone') return Response.json({ reason: 'TaskNotFound', detail: 'not found' }, { status: 404 });
+      return Response.json({ agent_session_id: 'mock-' + channel, status: 'stopping', create_ts: 1, stop_ts: null, failure: null });
     }
     throw Error('unexpected request');
   };
@@ -307,7 +310,7 @@ if (process.argv[2] === '--isolated') {
   assert.equal(otherSummary.lookupUid, other.json.agent_uid);
   const event = { publisher, channelName: second.channel, message: otherSummary.publish };
   const update = await openEvent(event, second.channel, other.json.deliveryKey, other.json.agent_id);
-  assert.equal(update?.name, 'present_interview_summary');
+  assert.equal(update?.name, 'presentInterviewSummary');
   assert.equal(await read(otherSummary), undefined);
   const otherStop = { agent_id: other.json.agent_id, stop: other.json.stop };
   assert.equal((await call('stop-conversation', otherStop, {}, { channel: second.channel })).status, 200);

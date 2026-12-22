@@ -95,14 +95,14 @@ export const emptySummary: Summary = {
   followUp: '',
 };
 export const events = {
-  show_interview_progress: z.strictObject({
+  showInterviewProgress: z.strictObject({
     topic: z.enum(topics),
     skipped: z.string().max(1200).refine(factual),
     answeredQuestion: note.optional(),
     answer: note.optional(),
   }),
-  present_interview_summary: summarySchema,
-  stop_interview: z.strictObject({ reason: z.literal('candidate_requested_stop') }),
+  presentInterviewSummary: summarySchema,
+  stopInterview: z.strictObject({ reason: z.literal('candidate_requested_stop') }),
 };
 export type Tool = keyof typeof events;
 export const publisher = 'interview_service';

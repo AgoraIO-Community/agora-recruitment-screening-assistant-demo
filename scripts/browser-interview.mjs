@@ -313,7 +313,7 @@ async function run(browser, width, height, label) {
     await click('Skip');
     await show('Skip requested');
     assert.equal(await field('Skipped or unanswered').inputValue(), 'Which outcome did you observe?');
-    await push('show_interview_progress', { topic: 'Experience', skipped: '' });
+    await push('showInterviewProgress', { topic: 'Experience', skipped: '' });
     await show('· Experience');
     await shot('live');
     await click('Hide conversation');
@@ -372,18 +372,18 @@ async function run(browser, width, height, label) {
       unanswered: '',
       followUp: 'How does the team work together?',
     };
-    await push('present_interview_summary', notes);
+    await push('presentInterviewSummary', notes);
     await show('Draft received');
     await page.locator('.review-notes summary').click();
     await show('Interviewer · Turn');
     await shot('attribution');
     assert.equal(await field('Examples in your words').inputValue(), notes.examples);
     assert.match(await field('Skipped or unanswered').inputValue(), /Which outcome/);
-    await push('show_interview_progress', { topic: 'Role questions', skipped: '' }, 5);
+    await push('showInterviewProgress', { topic: 'Role questions', skipped: '' }, 5);
     if (cloud) await click('Sync topic');
     await page.waitForFunction(() => window.commands.some((s) => s.text.startsWith('Sync interview')));
-    await push('show_interview_progress', { topic: 'Logistics', skipped: '' }, 3);
-    await push('show_interview_progress', { topic: 'Experience', skipped: '' }, 5);
+    await push('showInterviewProgress', { topic: 'Logistics', skipped: '' }, 3);
+    await push('showInterviewProgress', { topic: 'Experience', skipped: '' }, 5);
     await show('· Role questions');
     const sent = await page.evaluate(() => window.commands);
     assert.deepEqual(sent.map(c => c.uid), Array(6).fill(agentUid));
@@ -415,7 +415,7 @@ async function run(browser, width, height, label) {
     }));
     await page.waitForFunction((n) => window.commands.length === n + 3, count);
     assert.deepEqual(await page.evaluate(() => window.subscriptions), Array(4).fill('fixture'));
-    await push('show_interview_progress', {
+    await push('showInterviewProgress', {
       topic: 'Experience',
       skipped: '',
       answeredQuestion: 'Which outcome did you observe?',
@@ -426,7 +426,7 @@ async function run(browser, width, height, label) {
     await field('Examples in your words').fill('Advance to the next round.');
     assert.ok(await button('Confirm and end interview').isDisabled());
     await field('Examples in your words').fill('I led a six-week test pilot.');
-    await push('present_interview_summary', notes);
+    await push('presentInterviewSummary', notes);
     await show('Your corrections have been kept');
     await click('Confirm and end interview');
     await show('Your session is still open');
@@ -482,10 +482,10 @@ async function run(browser, width, height, label) {
     );
     assert.equal(await page.evaluate(() => window.commands.at(-1).uid), agentUid);
     if (cloud) {
-      await push('stop_interview', { reason: 'candidate_requested_stop' }, 20, 'unrelated');
+      await push('stopInterview', { reason: 'candidate_requested_stop' }, 20, 'unrelated');
       assert.equal(stops, 2);
     }
-    await push('stop_interview', { reason: 'candidate_requested_stop' });
+    await push('stopInterview', { reason: 'candidate_requested_stop' });
     await show('Session ended.');
     assert.equal(stops, 3);
     await show('No transcript was captured');

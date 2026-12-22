@@ -1,4 +1,4 @@
-import { AgoraClient, Area } from 'agora-agents';
+import { AgoraClient } from 'agora-agents';
 import { ConvoAITokenBuilder } from 'agora-token';
 import { TOKEN_LIFETIME_SECONDS } from '../agora';
 import { digest, sign } from './security';
@@ -11,7 +11,6 @@ async function channelAgents(channel: string, agentUid: string) {
   const appCertificate = process.env.NEXT_AGORA_APP_CERTIFICATE;
   if (!appId || !appCertificate) throw Error('Missing Agora configuration');
   const client = new AgoraClient({
-    area: Area.US,
     appId,
     appCertificate,
     authToken: ConvoAITokenBuilder.buildToken(
@@ -26,16 +25,17 @@ async function channelAgents(channel: string, agentUid: string) {
     maxRetries: 0,
     fetch: (url, options) => fetch(url, { ...options, cache: 'no-store', redirect: 'error' }),
   });
-  const page = await client.agents.list(
+  // v3 GET /sessions defaults to running sessions only; request every status so a
+  // reused, stopping or failed channel is never mistaken for a fresh one.
+  const page = await client.sessions.list(
     {
-      appid: appId,
       channel,
-      state: '0,1,2,3,4,6',
+      status: ['idle', 'starting', 'running', 'stopping', 'stopped', 'failed'],
       limit: 2,
     },
     { abortSignal: AbortSignal.timeout(2200) },
   );
-  const { list, count } = page.response.data;
+  const { list, count } = page.data;
   if (!Array.isArray(list) || list.length > 1 || (count !== undefined && list.length !== count))
     throw Error('Ambiguous channel');
   return list;
@@ -65,9 +65,9 @@ export async function cloudDelivery(
 ) {
   const at = Date.now();
   const [agent] = await channelAgents(channel, agentUid);
-  if (agent?.status !== 'RUNNING' || !agent.agent_id) return null;
+  if (agent?.status !== 'running' || !agent.agent_session_id) return null;
   return {
-    envelope: { agent: agent.agent_id, operation: digest(session + ':' + operation), at },
+    envelope: { agent: agent.agent_session_id, operation: digest(session + ':' + operation), at },
     signal: AbortSignal.timeout(4500),
     finish() {
       /* The browser deduplicates retries across independent instances. */
