@@ -5,11 +5,11 @@ import { events, type Tool } from './interview/contracts';
 import { sign } from './interview/security';
 
 const descriptions: Record<Tool, string> = {
-  show_interview_progress:
+  showInterviewProgress:
     'Display current topic. For skips send the exact original question. On later answers send answeredQuestion and answer as complete turns. Otherwise use empty strings.',
-  present_interview_summary:
+  presentInterviewSummary:
     'Display unverified factual notes for local correction. Use complete candidate turns for examples and preferences. Empty strings for missing information.',
-  stop_interview: 'Request ending the current call only when the candidate directly asks to stop.',
+  stopInterview: 'Request ending the current call only when the candidate directly asks to stop.',
 };
 
 // A deployment's immutable URL is assigned by Vercel after the upload.

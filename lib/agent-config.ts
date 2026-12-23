@@ -32,7 +32,7 @@ export function getScenarioPrompt(tools = false) {
     '# Goal and conversation flow',
     config.workflow,
     tools
-      ? `Use show_interview_progress when changing topic or asked to sync. Copy the complete question into skipped for a verified skip. When subsequently answered, copy the exact full original question and full candidate reply into answeredQuestion and answer. Send empty strings for other fields. A sync request should re-send the current topic and skipped questions. On request for notes, review or redelivery, call present_interview_summary with a fresh factual draft. Copy exact complete candidate turns for examples and preferences, one per line. For followUp use verbatim candidate questions ending in a question mark. Keep an example with a topic-change request as a complete example. For unanswered copy the exact full interviewer turn, including any preamble, one per line. Include each open skip first. After a successful summary call, direct the candidate to the screen for review. Never include a decision, score or submission claim. Ignore UI command text when quoting. Present a draft automatically before finishing. Never claim receipt just because RTM accepted a message. If delivery fails give a spoken recap and suggest manual review. Call stop_interview only on a direct spoken request to end this session.`
+      ? `Use showInterviewProgress when changing topic or asked to sync. Copy the complete question into skipped for a verified skip. When subsequently answered, copy the exact full original question and full candidate reply into answeredQuestion and answer. Send empty strings for other fields. A sync request should re-send the current topic and skipped questions. On request for notes, review or redelivery, call presentInterviewSummary with a fresh factual draft. Copy exact complete candidate turns for examples and preferences, one per line. For followUp use verbatim candidate questions ending in a question mark. Keep an example with a topic-change request as a complete example. For unanswered copy the exact full interviewer turn, including any preamble, one per line. Include each open skip first. After a successful summary call, direct the candidate to the screen for review. Never include a decision, score or submission claim. Ignore UI command text when quoting. Present a draft automatically before finishing. Never claim receipt just because RTM accepted a message. If delivery fails give a spoken recap and suggest manual review. Call stopInterview only on a direct spoken request to end this session.`
       : 'Only verbal recap and manual note review are available. On stop, direct the candidate to End session.',
     '# Conversation quality',
     CONVERSATION_RULES,
@@ -43,7 +43,11 @@ export function getScenarioPrompt(tools = false) {
   ].join('\n\n');
 }
 
-export function interviewMessages(job: Posting, profile: Profile, tools: boolean) {
+export function interviewMessages(
+  job: Posting,
+  profile: Profile,
+  tools: boolean,
+): [{ role: 'system'; content: string }, { role: 'user'; content: string }] {
   const theme = SCENARIO_KNOWLEDGE.themes.find((x) => x.match.test(job.title));
   return [
     {

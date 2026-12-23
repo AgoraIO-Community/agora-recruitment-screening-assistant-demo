@@ -10,8 +10,8 @@ assert.match(getScenarioPrompt(), /# Goal and conversation flow/);
 assert.match(getScenarioPrompt(), /Practice only/);
 assert.match(getScenarioPrompt(), /Never score/);
 assert.doesNotMatch(getScenarioPrompt(), /AG-100[123]|patient-alex|AST-R3001|travelerKey|participantId/);
-assert.match(getScenarioPrompt(true), /present_interview_summary/);
-assert.doesNotMatch(getScenarioPrompt(), /present_interview_summary/);
+assert.match(getScenarioPrompt(true), /presentInterviewSummary/);
+assert.doesNotMatch(getScenarioPrompt(), /presentInterviewSummary/);
 assert.match(getScenarioPrompt(), /one question at a time/);
 assert.match(getScenarioPrompt(), /skip stays unanswered/);
 for (const tools of [false, true]) {

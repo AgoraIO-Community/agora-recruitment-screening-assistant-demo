@@ -307,12 +307,17 @@ async function verifyStopConversationValidation() {
 
 async function verifyStopConversationSuccess() {
   const { POST: stopConversation } = await import('../app/api/stop-conversation/route');
-  const originalStopAgent = AgoraClient.prototype.stopAgent;
+  // v3: the route stops the session through client.sessions.stop({ agentSessionId }).
+  const sessionsPrototype = Object.getPrototypeOf(
+    new AgoraClient({ appId: 'x', appCertificate: 'y' }).sessions,
+  ) as { stop: (request: { agentSessionId: string }) => Promise<unknown> };
+  const originalStop = sessionsPrototype.stop;
   let stoppedAgentId: string | null = null;
 
-  AgoraClient.prototype.stopAgent = async function (this: AgoraClient, agentId: string) {
-    stoppedAgentId = agentId;
-  } as typeof AgoraClient.prototype.stopAgent;
+  sessionsPrototype.stop = async function ({ agentSessionId }: { agentSessionId: string }) {
+    stoppedAgentId = agentSessionId;
+    return { agent_session_id: agentSessionId, status: 'stopping' };
+  };
 
   try {
     const request = new NextRequest('http://localhost:3000/api/stop-conversation', {
@@ -329,10 +334,10 @@ async function verifyStopConversationSuccess() {
     assert(body.success === true, 'POST /api/stop-conversation should return success');
     assert(
       stoppedAgentId === 'mock-agent-id',
-      'POST /api/stop-conversation should call stopAgent with the requested agent id',
+      'POST /api/stop-conversation should stop the requested v3 session id',
     );
   } finally {
-    AgoraClient.prototype.stopAgent = originalStopAgent;
+    sessionsPrototype.stop = originalStop;
   }
 }
 
@@ -385,12 +390,12 @@ async function verifyRealTokenLifetimes() {
       'SDK request must use server-only Agora token auth',
     );
     const rest = inspect(
-      path.endsWith('/join') ? 'start-rest' : 'stop-rest',
-      authorization.slice('agora token='.length),
+      path.endsWith('/sessions/ephemeral') ? 'start-rest' : 'stop-rest',
+      authorization.slice('agora token='.length).replace(/^"|"$/g, ''),
     );
-    if (path.endsWith('/join')) {
-      const properties = JSON.parse(String(init?.body)).properties;
-      const { channel, agent_rtc_uid: uid, token } = properties;
+    if (path.endsWith('/sessions/ephemeral')) {
+      const { agent, transport } = JSON.parse(String(init?.body));
+      const { channel, uid, token } = transport;
       const parsed = inspect('agent-rtc-rtm', token);
       assertStrict.match(uid, /^[1-9][0-9]*$/);
       assert(Number(uid) >= 10_000_000 && Number(uid) < 2 ** 31, 'Agent UID must be outside the browser range');
@@ -401,22 +406,24 @@ async function verifyRealTokenLifetimes() {
         assertStrict.equal(signed.services.find(s => s.__user_id)?.__user_id?.toString(), uid);
       }
       agentUids.set(channel, uid);
-      assertStrict.equal(properties.advanced_features.enable_tools, true);
-      assertStrict.equal(properties.advanced_features.enable_rtm, true);
-      assertStrict.equal(properties.llm.tools.length, 3);
-      const [system, context] = properties.llm.system_messages;
-      assertStrict.equal(system.role, 'system');
+      // v3 enables tools whenever llm.tools is set and always uses RTM.
+      assertStrict.equal(agent.pipeline.llm.tools.length, 3);
+      for (const tool of agent.pipeline.llm.tools) assertStrict.match(tool.name, /^(?![mM][cC][pP])[A-Za-z][A-Za-z0-9]{0,63}$/);
+      // The system prompt becomes agent.instructions; the untrusted context stays a separate user message.
+      const system = { role: 'system', content: agent.instructions as string };
+      const [context] = agent.messages;
+      assertStrict.equal(agent.messages.length, 1);
       assertStrict.doesNotMatch(system.content, /Solstice/);
       assertStrict.equal(context.role, 'user');
       assertStrict.match(context.content, /Corrected Solstice project/);
       assertStrict.match(context.content, /Investigate client issues/);
-      return Response.json({ agent_id: 'agent-' + uid, state: 'RUNNING' });
+      return Response.json({ agent_session_id: 'agent-' + uid, status: 'running', create_ts: 1 }, { status: 201 });
     }
     assert(
-      path.endsWith('/leave'),
+      path.endsWith(':stop'),
       'Unexpected SDK network request in offline expiry regression: ' + path,
     );
-    return new Response(null, { status: 200 });
+    return Response.json({ agent_session_id: path.split('/').pop()!.replace(/:stop$/, ''), status: 'stopping', create_ts: 1, stop_ts: null, failure: null });
   };
   try {
     const { POST: invite } = await import('../app/api/invite-agent/route');

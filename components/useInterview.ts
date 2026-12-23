@@ -180,11 +180,11 @@ export function useInterview(
       }
       if (update.sequence !== undefined) state.highest = Math.max(state.highest, seq);
 
-      if (update.name === 'stop_interview') {
+      if (update.name === 'stopInterview') {
         void stop();
         return;
       }
-      if (update.name === 'show_interview_progress') {
+      if (update.name === 'showInterviewProgress') {
         const { topic, skipped, answer, answeredQuestion } = update.data;
         const history = messages.current;
         setSkips((current) => {
