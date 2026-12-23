@@ -547,7 +547,7 @@ function ScenarioShell({
               <Button variant="outline" disabled={disabled || loading} onClick={onClear}>
                 Start again
               </Button>
-              <Button onClick={onBuild}>Build Now</Button>
+              <Button data-recipe-build="" onClick={onBuild}>Build Now</Button>
               <Button variant="outline" onClick={onClear}>
                 Clear all
               </Button>

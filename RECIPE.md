@@ -14,6 +14,8 @@ Next.js 16 and React 19 use the adopted UIkit, Agora RTC, RTM and Agents SDK. De
 
 ## 4. Prerequisites & Configuration
 
+From a parent directory, sign in with the Agora CLI and run `agora init my-app --recipe agora-recruitment-screening-assistant-demo`, then `cd my-app`. Use `--project <project-id>` to select an existing project. Keep the generated `.env.local` and complete the configuration below.
+
 Use Node.js 24 and pnpm 9.15.9. Copy env.local.example to .env.local only when absent. Configure NEXT_PUBLIC_AGORA_APP_ID for build/runtime and NEXT_AGORA_APP_CERTIFICATE on the server. The Agora project needs RTC, Signaling and Conversational AI. Vercel uses signed scopes and live Agora channel status across instances. Enable Agent list queries. PDFs run in server-side WebAssembly sandboxes (4.5 MB on Vercel, 5 MB when self-hosted). Self-hosting adds macOS sandbox-exec or a Linux seccomp launcher built with cc and Linux headers. Optional INTERVIEW_TOOL_ORIGIN, AGORA_CUSTOMER_ID and AGORA_CUSTOMER_SECRET enable RTM callbacks. Keep these settings server-only. See [configuration](README.md#run-locally).
 
 ## 5. Quick Start
@@ -24,7 +26,7 @@ pnpm run doctor
 pnpm run dev --port 3212
 ~~~
 
-Open http://localhost:3212. Loading the page only retrieves jobs and the fictional profile.
+Open http://localhost:3212. The page loads public Agora roles from Rippling. Select a fictional profile to try the interview without uploading a document. Review the details and consent before starting voice. No application is sent to Rippling.
 
 ## 6. How It Works
 

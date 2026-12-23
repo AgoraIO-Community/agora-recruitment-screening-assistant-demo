@@ -648,7 +648,7 @@ export function QuickstartPreCallCard({
               {isLoading ? <Loader2 className="animate-spin" /> : <Mic />}
               {isLoading ? 'Connecting…' : error ? 'Retry interview' : scenario.startLabel}
             </Button>
-            <Button size="lg" variant="outline" onClick={onBuild}>
+            <Button size="lg" variant="outline" data-recipe-build="" onClick={onBuild}>
               Build Now
             </Button>
           </div>
