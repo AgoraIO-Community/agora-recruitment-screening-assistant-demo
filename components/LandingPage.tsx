@@ -1,5 +1,6 @@
 'use client';
 
+import { observeRecipePreview } from '@/lib/recipe-embed';
 import { InterviewReview } from './InterviewReview';
 import type { StartReview, Role } from '@/lib/interview/contracts';
 import { useInterview } from './useInterview';
@@ -482,7 +483,7 @@ function ScenarioShell({
         }
       : ui.inspection;
   return (
-    <div className="demo-shell">
+    <div ref={active ? undefined : observeRecipePreview} className="demo-shell">
       <Dialog>
         <ScenarioIdentity
           scenario={scenario}
