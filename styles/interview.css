@@ -626,6 +626,26 @@ html.agent-ui-root .ended-transcript [data-slot='message-scroller-content'] {
     row-gap: 10px;
   }
 }
+/* Keep the job description in the page scroll on short touch screens. */
+@media (max-width: 900px), (max-height: 500px) and (pointer: coarse) {
+  .posting-copy {
+    flex: none;
+    min-height: 0;
+    max-height: none;
+    padding-right: 0;
+    scrollbar-gutter: auto;
+  }
+  .posting-copy[data-expanded='false'] {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+  }
+  .description-toggle:not([hidden]) {
+    display: inline-flex;
+    align-self: start;
+  }
+}
 @media (max-width: 900px) {
   .demo-session-ended .demo-session-heading {
     padding-right: 0;
@@ -710,23 +730,6 @@ html.agent-ui-root .ended-transcript [data-slot='message-scroller-content'] {
   .interview-card:is(.posting, .candidate) {
     padding: 18px;
     gap: 14px;
-  }
-  .posting-copy {
-    flex: none;
-    min-height: 0;
-    max-height: none;
-    padding-right: 0;
-    scrollbar-gutter: auto;
-  }
-  .posting-copy[data-expanded='false'] {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 3;
-    overflow: hidden;
-  }
-  .description-toggle:not([hidden]) {
-    display: inline-flex;
-    align-self: start;
   }
   .start-controls {
     justify-self: center;
