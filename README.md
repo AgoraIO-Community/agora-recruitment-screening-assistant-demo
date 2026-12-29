@@ -26,7 +26,7 @@ Practice a browser voice interview with an Agora job posting and a fictional or 
 - Discuss your own examples, skip or repeat questions, ask about posted responsibilities and stop at any time.
 - Review factual notes and unanswered topics, correct them, confirm and download a local JSON copy. No hiring decisions, scoring, submissions or candidate database.
 - **Voice and transcript:** answer aloud and review the recognized exchange in text.
-- **Feedback:** after a call, tell us how it went and what you want to build. If the demo is not your use case, choose **Don't see your use case?** under the start button. For a self-hosted demo, configure delivery in `lib/submit-feedback.ts` to collect responses.
+- **Feedback:** after a call, tell us how it went and what you want to build. When you open the demo directly, you can also choose **Don't see your use case?** under the start button. The embedded preview hides that link. For a self-hosted demo, configure delivery in `lib/submit-feedback.ts` to collect responses.
 
 ## Tech Stack
 
