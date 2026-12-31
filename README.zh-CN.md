@@ -93,14 +93,16 @@ INTERVIEW_SIGNING_SECRET=
 
 ```bash
 pnpm run doctor
-pnpm run dev --port 3212
+pnpm run dev
 ```
 
 前两项用于语音，项目需开启 Conversational AI 和 Signaling。要使用助手驱动的话题进度、摘要和语音停止请求，请在服务端配置 `INTERVIEW_TOOL_ORIGIN`（公网 HTTPS 源地址，无结尾斜杠）、Agora REST 的 `AGORA_CUSTOMER_ID` 和 `AGORA_CUSTOMER_SECRET`，并确保助手可访问 `/api/interview-tool`。仅本机地址无法接收云端回调。缺少配置时可使用口头总结、自动生成的本地转写草稿和结束按钮。可选的 `INTERVIEW_SIGNING_SECRET` 建议使用至少 32 字节的共享随机密钥，默认基于服务端证书签名。私密配置不得暴露给浏览器。
 
-打开 http://localhost:3212，复核岗位和个人资料，勾选确认与同意后选择 **Start screening interview**，再允许麦克风。
+打开终端显示的本地地址。
 
-每次会话满 10 分钟自动结束，点击 Start again 可重新开始。
+复核岗位和个人资料，勾选确认与同意后选择 **Start screening interview**，再允许麦克风。
+
+面试限时 10 分钟。剩余 60 秒时页面提醒，剩余 30 秒时系统请面试官收尾并停止提问。到时浏览器会停止面试，语音可能被截断。请在点击 Start again 前复核并下载笔记。
 
 招聘人员跟进项只包含你实际提出且尚未得到回答的岗位问题。点击 **Skip** 会直接进入下一题，只有当前面试官的问题完整时，草稿才会记录跳过项。确认前请核对摘要，尤其是打断面试官之后。为了保留完整原话，经历示例可能同时包含切换话题的请求。
 

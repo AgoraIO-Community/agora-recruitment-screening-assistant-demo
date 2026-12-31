@@ -14,7 +14,8 @@ export interface AgoraTokenData {
   connection: string;
   owner: string;
   deliveryKey: string;
-  startedAt?: number;
+  startedAt: number;
+  deadlineAt: number;
 }
 
 export interface ClientStartRequest extends Interview {
@@ -33,6 +34,8 @@ export interface AgentResponse {
   stop: string;
   deliveryKey: string;
   agent_id: string;
+  deadlineAt: number;
+  serverNow: number;
   create_ts: number;
   state: string;
 }
@@ -49,6 +52,8 @@ export interface ConversationComponentProps {
   rtmClient: RTMClient;
   onTokenWillExpire: (uid: string) => Promise<AgoraRenewalTokens>;
   onEndConversation: () => void | Promise<void>;
+  onExit: (reason: import('@/lib/interview/timing').EndReason) => void;
+  onIssue: (source: 'agent_error' | 'transport', code: string) => void;
   onBuild: import('react').MouseEventHandler<HTMLButtonElement>;
   startupError?: string;
   feedback?: ReactNode;

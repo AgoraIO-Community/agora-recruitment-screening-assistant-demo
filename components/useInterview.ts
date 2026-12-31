@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RTMClient, RTMEvents } from 'agora-rtm';
 import type { AgoraTokenData } from '@/types/conversation';
 import type { InspectionMessage } from '@/lib/inspection';
+import { clockPhase, cues, secondsLeft } from '@/lib/interview/timing';
 import { openEvent } from '@/lib/interview/delivery';
 import {
   confirmedSkips,
@@ -15,8 +16,9 @@ import {
 } from '@/lib/interview/notes';
 import { type Summary, type topics } from '@/lib/interview/contracts';
 
-type Command = 'Skip' | 'Repeat' | 'Request notes' | 'Sync topic';
+type Command = keyof typeof cues | 'Skip' | 'Repeat' | 'Request notes' | 'Sync topic';
 const commands: Record<Command, string> = {
+  ...cues,
   Skip: 'Skip this question and keep it unanswered.',
   Repeat: 'Please repeat your last question.',
   'Request notes': 'Refresh interview notes. Please present my factual summary again for review.',
@@ -31,6 +33,7 @@ export function useInterview(
   seconds: number,
   ending: boolean,
   stop: () => Promise<void>,
+  onIssue: (source: 'transport', code: string) => void,
 ) {
   const [topic, setTopic] = useState<(typeof topics)[number]>('Background');
   const [notice, setNotice] = useState('');
@@ -40,7 +43,7 @@ export function useInterview(
   const [offline, setOffline] = useState(false);
   const messages = useRef(turns);
   const editing = useRef(false);
-  const prompted = useRef(false);
+  const prompted = useRef(new Set<string>());
   const retryAt = useRef(0);
   const events = useRef({ seen: new Set<string>(), highest: 0, progress: 0, summary: 0 });
   const stopped = useRef(ending);
@@ -73,7 +76,12 @@ export function useInterview(
 
   const command = useCallback(
     async (action: Command) => {
-      const active = () => !stopped.current && activeCall.current === data;
+      const timing = action === 'minute' || action === 'closing';
+      const active = () => {
+        if (!data || stopped.current || activeCall.current !== data) return false;
+        const remaining = secondsLeft(data.deadlineAt, Date.now());
+        return timing ? clockPhase(remaining) === action : remaining > 30;
+      };
       if (!data || !rtm || !active()) return;
       const snapshot = messages.current;
       const moveOn = action === 'Skip' && !currentQuestion(snapshot);
@@ -94,10 +102,10 @@ export function useInterview(
           text: moveOn ? 'Please move to the next question.' : commands[action],
           messageType: ChatMessageType.TEXT,
           priority:
-            action === 'Sync topic' ? ChatMessagePriority.APPEND : ChatMessagePriority.INTERRUPTED,
+            timing || action === 'Sync topic' ? ChatMessagePriority.APPEND : ChatMessagePriority.INTERRUPTED,
           responseInterruptable: true,
         });
-        if (!active()) return;
+        if (!active() || timing) return;
         if (moveOn) {
           setNotice('Moving on. No complete question was available to mark as skipped.');
           return;
@@ -113,18 +121,24 @@ export function useInterview(
       } catch {
         if (missing) missing.pending = undefined;
         if (!active()) return;
+        if (timing) onIssue('transport', 'CLOCK_CUE_FAILED');
         setNotice('Could not reach the assistant. Use your transcript draft or retry.');
       }
     },
-    [data, rtm],
+    [data, rtm, onIssue],
   );
 
   // Drafts are computed continuously from completed turns. Never delay stop
   // for a remote draft. Make a single proactive request with two minutes left.
   useEffect(() => {
-    if (!data || ending || seconds <= 0 || seconds > 120 || prompted.current) return;
-    prompted.current = true;
-    if (data.deliveryKey) void command('Request notes');
+    const phase = clockPhase(seconds);
+    if (!data || ending || phase === 'expired' || phase === 'interview' || prompted.current.has(phase)) return;
+    // Skip missed phases when a suspended page wakes up. Never queue an old prompt.
+    prompted.current.add(phase);
+    if (phase !== 'draft') {
+      setNotice((previous) => previous.startsWith('Two minutes left.') ? '' : previous);
+      void command(phase);
+    } else if (data.deliveryKey) void command('Request notes');
     else setNotice('Two minutes left. Review the transcript draft below.');
   }, [seconds, ending, data, command]);
 
@@ -147,6 +161,7 @@ export function useInterview(
     };
     const link = ({ currentState, isResumed, unrestoredChannels }: RTMEvents.LinkStateEvent) => {
       if (['FAILED', 'SUSPENDED', 'DISCONNECTED', 'CONNECTING'].includes(currentState)) {
+        if (currentState === 'FAILED') onIssue('transport', 'RTM_FAILED');
         disconnected = true;
         setOffline(true);
       } else if (currentState === 'CONNECTED' && disconnected) {
@@ -221,7 +236,7 @@ export function useInterview(
       rtm.removeEventListener('message', receive);
       rtm.removeEventListener('linkState', link);
     };
-  }, [data, rtm, stop, command]);
+  }, [data, rtm, stop, command, onIssue]);
 
   const notes = { ...draftNotes(turns, skips, draft), ...edits };
   const source = Object.keys(edits).length

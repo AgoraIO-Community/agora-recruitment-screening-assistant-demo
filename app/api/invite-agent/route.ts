@@ -1,3 +1,4 @@
+import { SESSION_LIMIT_MS } from '@/lib/interview/timing';
 import { randomInt } from 'node:crypto';
 import { cloudReservation } from '@/lib/interview/cloud-session';
 import { serverless } from '@/lib/interview/runtime';
@@ -109,6 +110,10 @@ export async function POST(request: NextRequest) {
     const enabled = scenarioTools.length > 0;
     // The explicit builder avoids the SDK 2.14 / agora-token 2.0.7
     // positional-argument mismatch that otherwise creates a one-second token.
+    // The explicit Agent token uses whole Unix seconds. Count startup latency
+    // against its lifetime instead of resetting the timer after session.start().
+    const issuedAt = Math.floor(Date.now() / 1000) * 1000;
+    const deadlineAt = issuedAt + Math.min(SESSION_LIMIT_MS, TOKEN_LIFETIME_SECONDS * 1000);
     const token = ConvoAITokenBuilder.buildToken(
       appId,
       appCertificate,
@@ -227,7 +232,6 @@ export async function POST(request: NextRequest) {
       agentUid,
       remoteUids: [requester_id],
       idleTimeout: 30,
-      expiresIn: TOKEN_LIFETIME_SECONDS,
       debug: false, // enable debug to show restful API calls in the console
     });
 
@@ -238,6 +242,8 @@ export async function POST(request: NextRequest) {
       agent_uid: agentUid,
       deliveryKey,
       stop: reservation.activate(agentId),
+      deadlineAt,
+      serverNow: Date.now(),
       create_ts: Math.floor(Date.now() / 1000),
       state: 'RUNNING',
     });

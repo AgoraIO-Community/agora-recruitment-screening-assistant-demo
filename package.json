@@ -24,7 +24,7 @@
     "verify:feedback": "node --import tsx scripts/verify-feedback.ts",
     "verify:signal": "node --import tsx scripts/verify-signal-states.ts",
     "verify:inspection": "node --import tsx scripts/verify-inspection.ts",
-    "verify:interview": "node --import tsx scripts/verify-transcript.ts && node --import tsx scripts/verify-interview.ts && node --import tsx scripts/verify-interview-gaps.ts",
+    "verify:interview": "node --import tsx scripts/verify-transcript.ts && node --import tsx scripts/verify-interview.ts && node --import tsx scripts/verify-interview-gaps.ts && node --import tsx scripts/verify-interview-timing.ts",
     "npm:build": "node scripts/npm/build.mjs",
     "npm:test": "node scripts/npm/test.mjs"
   },

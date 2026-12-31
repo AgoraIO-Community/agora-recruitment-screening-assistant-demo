@@ -23,10 +23,14 @@ Use Node.js 24 and pnpm 9.15.9. Copy env.local.example to .env.local only when a
 ~~~bash
 pnpm install --frozen-lockfile
 pnpm run doctor
-pnpm run dev --port 3212
+pnpm run dev
 ~~~
 
-Open http://localhost:3212. The page loads public Agora roles from Rippling. Select a fictional profile to try the interview without uploading a document. Review the details and consent before starting voice. No application is sent to Rippling.
+Open the local URL printed in the terminal.
+
+The ten-minute interview shows a final-minute reminder. With 30 seconds left the interviewer is asked to wrap up without new questions. Review and download notes after the stop.
+
+The page loads public Agora roles from Rippling. Select a fictional profile to try the interview without uploading a document. Review the details and consent before starting voice. No application is sent to Rippling.
 
 ## 6. How It Works
 

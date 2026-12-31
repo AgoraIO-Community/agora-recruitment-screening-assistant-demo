@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { getConversationContext } from '../lib/prompt-context';
 import assert from 'node:assert/strict';
 import { getScenarioConfig, getScenarioPrompt } from '../lib/agent-config';
@@ -5,6 +6,17 @@ import { getScenarioPresentation } from '../lib/presentation';
 const config = getScenarioConfig();
 assert.equal(config.id, "08-recruitment-screening");
 assert.equal(getScenarioPresentation().id, config.id);
+const { runCommand, assistantPrompt } = getScenarioPresentation().developer;
+assert.equal(runCommand.split('\n').at(-1), 'pnpm run dev');
+assert.match(assistantPrompt, /pnpm run dev.*local URL printed in the terminal/);
+const pinnedAddress = /--port\b|localhost:\d+|\bPORT=\d+/;
+assert.doesNotMatch(runCommand + assistantPrompt, pinnedAddress);
+for (const name of ['README.md', 'README.zh-CN.md', 'README.ja.md', 'RECIPE.md']) {
+  const doc = readFileSync(name, 'utf8');
+  assert.match(doc, /^pnpm run dev$/m);
+  assert.doesNotMatch(doc, pinnedAddress, name);
+  assert.match(doc, /local URL printed in the terminal|终端显示的本地地址|ターミナルに表示されたローカル URL/, name);
+}
 for (const key of ['role', 'workflow', 'guardrails', 'greeting'] as const) assert.ok(config[key]);
 assert.match(getScenarioPrompt(), /# Goal and conversation flow/);
 assert.match(getScenarioPrompt(), /Practice only/);

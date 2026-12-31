@@ -59,9 +59,9 @@ Answer supported questions and continue useful advice after identifying one unav
 
 ## Verification and maintenance
 
-Run pnpm run verify for repository checks, lint, types, mocked API/startup, transcript/Inspector, scenario rules and production build. Use fictional candidates only. Run node scripts/browser-interview.mjs with Chrome and the webpack development server on port 3212 for browser regression. Run node --import tsx scripts/check-public-jobs.ts separately for read-only public listing and compensation checks. Keep synthetic checks, rendered UI, Docker and actual human speech evidence distinct.
+Run pnpm run verify for repository checks, lint, types, mocked API/startup, transcript/Inspector, scenario rules and production build. Use fictional candidates only. Run node scripts/browser-interview.mjs with Chrome and the webpack development server on the port shown in the terminal (set `TEST_PORT`, default 3000) for browser regression. Run node --import tsx scripts/check-public-jobs.ts separately for read-only public listing and compensation checks. Keep synthetic checks, rendered UI, Docker and actual human speech evidence distinct.
 
-Check PDF packaging with the isolated worker and keep diagnostics free of document contents. For offline browser regression use `TEST_PORT=3212 node scripts/browser-interview.mjs --vercel --fixtures` with a Vercel-mode webpack server on that port and synthetic configuration. Verify long ended transcripts before and after confirmation. Check independent desktop scrolling and the collapsed mobile notes below the transcript. Toggling notes must preserve edits and transcript position.
+Check PDF packaging with the isolated worker and keep diagnostics free of document contents. For offline browser regression use `node scripts/browser-interview.mjs --vercel --fixtures` with a Vercel-mode webpack server on that port and synthetic configuration. Verify long ended transcripts before and after confirmation. Check independent desktop scrolling and the collapsed mobile notes below the transcript. Toggling notes must preserve edits and transcript position.
 
 Inspect actual desktop/mobile screenshots after visible changes, including direct entry and inline startup error/retry. Transcript changes also need live growth, hidden arrivals, paused history and Scroll to end checks.
 
@@ -103,9 +103,9 @@ Use the installed Helvetica Neue/sans-serif fallback and keep the shared font to
 
 ## Session time limit
 
-LandingPage owns the ten-minute browser deadline and reuses the guarded stop flow. Preserve wall-time checks on focus/visibility, five-second stop retries, cleanup, transcript retention and reset on restart. A failed stop must keep the session open with retry feedback. This is not a server-side usage cap.
+LandingPage enforces the ten-minute browser deadline from the server's Agent token budget. Preserve non-interrupting clock cues and reuse the guarded stop flow. Preserve wall-time checks on focus/visibility, five-second stop retries, cleanup, transcript retention and reset on restart. A failed stop must keep the session open with retry feedback. This is not a server-side usage cap.
 
-The header countdown sits immediately before connection status in 12px muted text. Highlight the last minute with light gray (#D4D4D8); announce only the final-minute and expiry notices to screen readers.
+The header countdown sits immediately before connection status in 12px muted text. Highlight the last minute with light gray (#D4D4D8); announce the final minute, closing and expiry once each to screen readers.
 
 ## npm scaffold releases
 

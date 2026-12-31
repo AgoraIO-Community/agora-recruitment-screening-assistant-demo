@@ -401,6 +401,7 @@ async function verifyRealTokenLifetimes() {
         assertStrict.equal(signed.services.find(s => s.__user_id)?.__user_id?.toString(), uid);
       }
       agentUids.set(channel, uid);
+      assertStrict.equal(properties.idle_timeout, 30);
       assertStrict.equal(properties.advanced_features.enable_tools, true);
       assertStrict.equal(properties.advanced_features.enable_rtm, true);
       assertStrict.equal(properties.llm.tools.length, 3);
@@ -427,6 +428,9 @@ async function verifyRealTokenLifetimes() {
       assertStrict.equal(response.status, 200);
       const result = await getJson(response);
       assertStrict.equal(result.agent_uid, agentUids.get(input.channel_name));
+      assertStrict.ok(Number(result.serverNow) < Number(result.deadlineAt));
+      assertStrict.ok(Number(result.deadlineAt) - Number(result.serverNow) <= 600_000);
+      assertStrict.equal(Number(result.deadlineAt) % 1000, 0);
       return result;
     };
     const [first, second] = await Promise.all(inputs.map(start));

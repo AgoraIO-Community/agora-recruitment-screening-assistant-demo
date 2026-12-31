@@ -7,7 +7,8 @@ import { type ReactNode } from 'react';
 import {
   ArrowUpRight, MessagesSquare, NotebookPen, RefreshCw, RotateCcw, SkipForward, Trash2,
 } from 'lucide-react';
-import { EMPTY_INSPECTION, type InspectionSnapshot } from '@/lib/inspection';
+import { clientDeadline, secondsLeft, SESSION_LIMIT_MS, StopGate, type EndReason } from '@/lib/interview/timing';
+import { EMPTY_INSPECTION, appendInspectionEvent, type InspectionEvent, type InspectionSnapshot } from '@/lib/inspection';
 import type { AgentSignalSnapshot } from '@/lib/agent-signal';
 import { FeedbackDrawer, PostCallFeedback } from './DemoFeedback';
 import { ScenarioIdentity } from './ScenarioIdentity';
@@ -63,15 +64,20 @@ const AgoraProvider = dynamic(
   { ssr: false },
 );
 
-const SESSION_LIMIT_MS = 10 * 60 * 1000;
-
 async function stopAgent(agentId: string, stop: string) {
   const response = await fetch('/api/stop-conversation', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ agent_id: agentId, stop }),
+    signal: AbortSignal.timeout(10000),
+    keepalive: true,
   });
-  if (!response.ok || (await response.json()).success !== true) throw Error('Agent stop failed');
+  if (!response.ok) return { success: false, code: 'HTTP_' + response.status };
+  const body = await response.json();
+  if (body.success !== true) return { success: false, code: 'rejected' };
+  const code = body.state === 'already-stopping' || body.state === 'already-stopped'
+    ? body.state : 'success';
+  return { success: true, code };
 }
 
 export default function LandingPage() {
@@ -92,9 +98,10 @@ export default function LandingPage() {
     }
   };
   const endSession = ui.end;
-  const [endedByTimeout, setEndedByTimeout] = useState(false);
+  const { record, onIssue } = ui;
   const [sessionTimeRemaining, setSessionTimeRemaining] = useState(SESSION_LIMIT_MS / 1000);
   const [ending, setEnding] = useState(false);
+  const stop = useRef(new StopGate());
   const stopInFlight = useRef(false);
 
   // Preload heavy modules on mount so they're already cached when the user
@@ -112,7 +119,7 @@ export default function LandingPage() {
 
   const handleStartConversation = async (interview: StartReview, selected: Role) => {
     if (isLoading || showConversation) return;
-    setEndedByTimeout(false);
+    stop.current = new StopGate();
     setSessionTimeRemaining(SESSION_LIMIT_MS / 1000);
     setIsLoading(true);
     ui.start();
@@ -142,6 +149,7 @@ export default function LandingPage() {
         requester_id: data.uid,
         channel_name: data.channel,
       };
+      const requestedAt = Date.now();
       const response = await fetch('/api/invite-agent', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -156,6 +164,8 @@ export default function LandingPage() {
         if (agent.agent_id && agent.stop) await stopAgent(agent.agent_id, agent.stop);
         throw Error('Invalid agent UID');
       }
+      const deadlineAt = clientDeadline(agent, requestedAt, Date.now());
+      setSessionTimeRemaining(secondsLeft(deadlineAt, Date.now()));
       setRole(selected);
       setRtmClient(client);
       setAgoraData({
@@ -165,7 +175,8 @@ export default function LandingPage() {
         agentUid: agent.agent_uid,
         stop: agent.stop,
         deliveryKey: agent.deliveryKey,
-        startedAt: Date.now(),
+        startedAt: deadlineAt - SESSION_LIMIT_MS,
+        deadlineAt,
       });
       setShowConversation(true);
       window.scrollTo(0, 0);
@@ -206,69 +217,77 @@ export default function LandingPage() {
           rtcToken: rtcData.token,
           rtmToken: rtmData.token,
         };
-      } catch (error) {
-        console.error('Error renewing token:', error);
-        throw error;
+      } catch {
+        throw Error('Token renewal failed');
       }
     },
     [agoraData],
   );
 
   const handleEndConversation = useCallback(
-    async (intent?: 'confirm' | 'clear') => {
-      if (stopInFlight.current) return;
+    async (intent?: 'confirm' | 'clear', trigger: EndReason = 'manual') => {
+      if (!agoraData?.agentId) return;
+      const gate = stop.current;
+      const now = Date.now();
+      const reason = gate.begin(now >= agoraData.deadlineAt ? 'deadline' : trigger, now, stopInFlight.current);
+      if (!reason) return;
       stopInFlight.current = true;
       setEnding(true);
       setError(null);
-      try {
-        if (agoraData?.agentId) await stopAgent(agoraData.agentId, agoraData.stop);
-        await rtmClient?.logout().catch((err) => console.error('RTM logout error:', err));
-        setRtmClient(null);
-        setAgoraData(null);
-        setShowConversation(false);
-        setEndedByTimeout(
-          agoraData?.startedAt != null && Date.now() >= agoraData.startedAt + SESSION_LIMIT_MS,
-        );
-        endSession();
-        setFinal(intent === 'confirm');
-        if (intent === 'clear') window.location.reload();
-        else window.scrollTo(0, 0);
-      } catch {
-        setError(
-          'Could not end the conversation. Your session is still open. Try ending it again.',
-        );
-      } finally {
-        stopInFlight.current = false;
-        setEnding(false);
+      const result = await stopAgent(agoraData.agentId, agoraData.stop).catch((failure) => ({
+        success: false,
+        code: failure instanceof DOMException && failure.name === 'TimeoutError' ? 'timeout' : 'network',
+      }));
+      gate.finish(result.success, Date.now());
+      stopInFlight.current = false;
+      record(result.success ? 'state' : 'error', 'Stop ' + reason, result.code);
+      setEnding(false);
+      if (!result.success) {
+        setError('Could not end the conversation. Your session is still open. Try ending it again.');
+        return;
       }
+      // Logout is best-effort. Never retry a successful stop because cleanup failed.
+      void rtmClient?.logout().catch(() => onIssue('transport', 'RTM_LOGOUT_FAILED'));
+      setRtmClient(null);
+      setAgoraData(null);
+      setShowConversation(false);
+      endSession(reason);
+      setFinal(intent === 'confirm');
+      if (intent === 'clear' && reason === 'manual') window.location.reload();
+      else window.scrollTo(0, 0);
     },
-    [agoraData, rtmClient, endSession],
+    [agoraData, rtmClient, endSession, record, onIssue],
   );
+  const onExit = useCallback((reason: EndReason) => {
+    void handleEndConversation(undefined, reason);
+  }, [handleEndConversation]);
 
   useEffect(() => {
-    if (!showConversation || agoraData?.startedAt == null) return;
-
-    const deadline = agoraData.startedAt + SESSION_LIMIT_MS;
-    let nextAttemptAt = deadline;
+    if (!showConversation || !agoraData) return;
+    const deadline = agoraData.deadlineAt;
+    let timer: number;
     const checkDeadline = () => {
+      window.clearTimeout(timer);
       const now = Date.now();
-      setSessionTimeRemaining(Math.max(0, Math.ceil((deadline - now) / 1000)));
-      if (now < nextAttemptAt || stopInFlight.current) return;
-      // Retry failed stops without flooding the endpoint. Wall time also
-      // catches overdue sessions when a background tab becomes active again.
-      nextAttemptAt = now + 5000;
-      void handleEndConversation();
+      const seconds = secondsLeft(deadline, now);
+      setSessionTimeRemaining((previous) => Math.min(previous, seconds));
+      const reason = stop.current.automatic(now, deadline);
+      if (reason) onExit(reason);
+      // Align ticks with the actual deadline, including after a background pause.
+      const delay = seconds ? deadline - now - (seconds - 1) * 1000 : 1000;
+      timer = window.setTimeout(checkDeadline, delay);
     };
-    const timer = window.setInterval(checkDeadline, 1000);
     document.addEventListener('visibilitychange', checkDeadline);
     window.addEventListener('focus', checkDeadline);
+    window.addEventListener('pageshow', checkDeadline);
     checkDeadline();
     return () => {
-      window.clearInterval(timer);
+      window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', checkDeadline);
       window.removeEventListener('focus', checkDeadline);
+      window.removeEventListener('pageshow', checkDeadline);
     };
-  }, [showConversation, agoraData, handleEndConversation]);
+  }, [showConversation, agoraData, onExit]);
 
   const { command, topic, offline, notice, reviewProps } = useInterview(
     agoraData,
@@ -277,26 +296,23 @@ export default function LandingPage() {
     sessionTimeRemaining,
     ending,
     handleEndConversation,
+    onIssue,
   );
   useEffect(() => {
     if (!agoraData) return;
-    const restore = (event: PageTransitionEvent) => {
-      if (event.persisted) window.location.reload();
-    };
-    const leave = () => {
-      if (!stopInFlight.current)
+    const leave = (event: PageTransitionEvent) => {
+      // A cached page can resume. Preserve notes and reuse the guarded stop
+      // instead of reloading it and losing the only copy of the draft.
+      if (event.persisted) onExit('pagehide');
+      else if (!stopInFlight.current && !stop.current.done)
         navigator.sendBeacon(
           '/api/stop-conversation',
           JSON.stringify({ agent_id: agoraData.agentId, stop: agoraData.stop }),
         );
     };
     window.addEventListener('pagehide', leave);
-    window.addEventListener('pageshow', restore);
-    return () => {
-      window.removeEventListener('pagehide', leave);
-      window.removeEventListener('pageshow', restore);
-    };
-  }, [agoraData]);
+    return () => window.removeEventListener('pagehide', leave);
+  }, [agoraData, onExit]);
 
   const clear = () => window.location.reload();
   const review = role && (
@@ -313,6 +329,7 @@ export default function LandingPage() {
       }}
     />
   );
+  const closing = sessionTimeRemaining <= 30 || ending;
   const progress = role && (
     <div className="interview in-call">
       <div className="interview-row">
@@ -325,18 +342,18 @@ export default function LandingPage() {
         </a>
       </div>
       <div className="call-actions">
-        <button onClick={() => void command('Skip')}>
+        <button disabled={closing} onClick={() => void command('Skip')}>
           <SkipForward size={14} /> Skip
         </button>
-        <button onClick={() => void command('Repeat')}>
+        <button disabled={closing} onClick={() => void command('Repeat')}>
           <RotateCcw size={14} /> Repeat
         </button>
         {agoraData?.deliveryKey && (
           <>
-            <button onClick={() => void command('Sync topic')}>
+            <button disabled={closing} onClick={() => void command('Sync topic')}>
               <RefreshCw size={14} /> Sync topic
             </button>
-            <button onClick={() => void command('Request notes')}>
+            <button disabled={closing} onClick={() => void command('Request notes')}>
               <NotebookPen size={14} /> Request notes
             </button>
           </>
@@ -349,9 +366,21 @@ export default function LandingPage() {
       {!agoraData?.deliveryKey && (
         <small>Live tools unavailable. A local transcript draft is available below.</small>
       )}
+      {sessionTimeRemaining <= 60 && (
+        <strong role="status">
+          {sessionTimeRemaining === 0
+            ? 'Time is up. Your notes are available below.'
+            : sessionTimeRemaining <= 30
+              ? 'Wrapping up. Finish your answer and review your notes.'
+              : 'Final minute. Finish your answer before the interview ends.'}
+        </strong>
+      )}
       <small role="status">
         {offline ? 'Reconnecting. Your transcript draft stays available.' : notice}
       </small>
+      {ui.inspection.events.some((event) => event.label === 'agent_error') && (
+        <small role="alert">The interviewer reported an error. See Inspector for details.</small>
+      )}
       {error && <p role="alert">{error}</p>}
     </div>
   );
@@ -364,7 +393,7 @@ export default function LandingPage() {
       onStart={handleStartConversation}
       onClear={clear}
       review={review}
-      endedByTimeout={endedByTimeout}
+      endedByTimeout={ui.inspection.endReason === 'deadline'}
       onBuild={openBuild}
       buildOpen={buildOpen}
       onBuildOpenChange={setBuildOpen}
@@ -379,6 +408,8 @@ export default function LandingPage() {
                 rtmClient={rtmClient}
                 onTokenWillExpire={handleTokenWillExpire}
                 onEndConversation={handleEndConversation}
+                onExit={onExit}
+                onIssue={onIssue}
                 onBuild={openBuild}
                 feedback={progress}
                 onActivityChange={ui.setActivity}
@@ -400,25 +431,39 @@ function useScenarioUi() {
     state: 'idle',
     micEnabled: false,
   });
-  const [inspection, setInspection] = useState<InspectionSnapshot>(EMPTY_INSPECTION);
+  const [live, setInspection] = useState<InspectionSnapshot>(EMPTY_INSPECTION);
+  // Child snapshots refresh continuously. Keep stop attempts and issues separately
+  // so a later transcript update cannot erase them, including on the last tick.
+  const [history, setHistory] = useState<InspectionEvent[]>([]);
+  const record = useCallback((kind: InspectionEvent['kind'], label: string, detail: string) => {
+    const time = Date.now();
+    const id = [time, label, detail].join('-');
+    setHistory((previous) => appendInspectionEvent(previous, { id, time, kind, label, detail }));
+  }, []);
+  const onIssue = useCallback((source: 'agent_error' | 'transport', code: string) => {
+    record('error', source, code);
+  }, [record]);
+  const inspection = { ...live, events: [...live.events, ...history].sort((a, b) => a.time - b.time) };
   const [outcome, setOutcome] = useState('');
   const start = useCallback(() => {
     setActivity({ state: 'connecting', micEnabled: false });
     setInspection({ ...EMPTY_INSPECTION, lifecycle: 'starting', startedAt: Date.now() });
     setOutcome('');
+    setHistory([]);
   }, []);
-  const end = useCallback(() => {
+  const end = useCallback((endReason: EndReason) => {
     setActivity({ state: 'ended', micEnabled: false });
     setInspection((previous) => ({
       ...previous,
       lifecycle: 'ended',
+      endReason,
       endedAt: Date.now(),
       agentState: 'ended',
       microphoneState: null,
       transport: 'DISCONNECTED',
     }));
   }, []);
-  return { activity, setActivity, inspection, setInspection, outcome, setOutcome, start, end };
+  return { activity, setActivity, record, onIssue, inspection, setInspection, outcome, setOutcome, start, end };
 }
 
 type ScenarioUi = ReturnType<typeof useScenarioUi>;
@@ -512,9 +557,12 @@ function ScenarioShell({
             <div className="demo-session-heading">
               <div>
                 <h2>Session ended.</h2>
+                {inspection.events.some((event) => event.kind === 'error') && (
+                  <p className="demo-note">Session issues were recorded. Open Inspector for details.</p>
+                )}
                 {endedByTimeout && (
                   <p className="demo-note" role="status">
-                    Your 10-minute session has ended. Start again to continue.
+                    Your 10-minute session has ended. Review and download your notes before starting again.
                   </p>
                 )}
               </div>

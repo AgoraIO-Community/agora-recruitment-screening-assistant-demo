@@ -144,7 +144,9 @@ export function ConversationPanel({
                               </time>
                             )}
                             {message.streaming && (
-                              <span className="ml-2 font-normal">Live</span>
+                              <span className="ml-2 font-normal">
+                                {voiceState === 'ended' ? 'Incomplete' : 'Live'}
+                              </span>
                             )}
                           </MessageHeader>
                           <Bubble

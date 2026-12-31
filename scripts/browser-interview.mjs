@@ -1,4 +1,4 @@
-// Run against pnpm run dev --port 3212. Only the SDK modules and transport
+// Run against pnpm run dev. Set TEST_PORT to the actual port if different from 3000. Only the SDK modules and transport
 // boundaries are replaced. All React components and the intake endpoint run.
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -8,11 +8,9 @@ import { PDFDocument, PDFName, PDFString } from 'pdf-lib';
 
 const cloud = process.argv.includes('--vercel');
 const fixtures = process.argv.includes('--fixtures');
-const root = fixtures ? 'docs/evidence/local-interview' : cloud ? 'docs/evidence/vercel' : 'docs/evidence/p0-p1';
+const root = process.env.EVIDENCE_DIR ?? (fixtures ? 'docs/evidence/local-interview' : cloud ? 'docs/evidence/vercel' : 'docs/evidence/p0-p1');
 const screenshots = new Map();
-const origin = cloud
-  ? 'http://127.0.0.1:' + Number(process.env.TEST_PORT)
-  : 'http://localhost:3212';
+const origin = 'http://localhost:' + Number(process.env.TEST_PORT ?? 3000);
 const key = randomBytes(32);
 const modules = {
   'agora-rtm': `
@@ -31,16 +29,23 @@ const modules = {
     }
     module.exports={__esModule:true,default:{RTM},RTM};`,
   'agora-rtc-react': `
-    const client={uid:4321},users=[{get uid(){return Number(window.agentUid)}}],track={getVolumeLevel:()=>0,getTrackLabel:()=>'',setEnabled:async()=>{}};
+    const track={getVolumeLevel:()=>0,getTrackLabel:()=>'',setEnabled:async()=>{}};
+    const users=[{get uid(){return Number(window.agentUid)},audioTrack:track}];
+    const client={uid:4321,remoteUsers:users};
+    window.connection=(...args)=>client.listeners.forEach(handler=>handler(...args));
     module.exports={__esModule:true,default:{createClient:()=>client,getMicrophones:async()=>[]},
-      AgoraRTCProvider:({children})=>children,useJoin:(_,ready)=>({isConnected:ready}),
-      useRTCClient:()=>client,useLocalMicrophoneTrack:ready=>({localMicrophoneTrack:ready?track:null}),
-      useRemoteUsers:()=>users,usePublish:()=>{},RemoteUser:()=>null,
-      useClientEvent:(_,event,handler)=>{if(event==='connection-state-change')window.connect=()=>handler('CONNECTED')}};`,
+      AgoraRTCProvider:({children})=>children,useJoin:(_,ready)=>({isConnected:window.joined=ready}),
+      useRTCClient:()=>{client.listeners=[];return client},useLocalMicrophoneTrack:ready=>({localMicrophoneTrack:ready?track:null}),
+      useRemoteUsers:()=>users,usePublish:([track],active)=>{window.publishing=!!track && active},RemoteUser:()=>null,
+      useClientEvent:(_,event,handler)=>{
+        if(event==='connection-state-change')client.listeners.push(handler);
+        if(event==='token-privilege-did-expire')window.expire=handler;
+      }};`,
   'agora-agent-client-toolkit': `
-    const api={on:(event,handler)=>{ if(event==='TRANSCRIPT_UPDATED')window.transcript=handler; },
-      unsubscribe(){},destroy(){},subscribeMessage(){window.connect()},
-      sendText:async(uid,msg)=>window.commands.push({uid,text:msg.text})};
+    const api={on:(event,handler)=>{ if(event==='TRANSCRIPT_UPDATED')window.transcript=handler;
+      if(event==='AGENT_STATE_CHANGED')window.state=(state,reason)=>handler(window.agentUid,{state,reason,turnID:9,timestamp:Date.now()}); },
+      unsubscribe(){},destroy(){},subscribeMessage(){window.connection('CONNECTED','CONNECTING')},
+      sendText:async(uid,msg)=>window.commands.push({uid,text:msg.text,priority:msg.priority})};
     const values=new Proxy({},{get:(_,key)=>key});
     module.exports={__esModule:true,AgoraVoiceAI:{init:async()=>api,getInstance:()=>api},
       AgoraVoiceAIEvents:values, AgentState:values,TranscriptHelperMode:values,MessageSalStatus:values,
@@ -96,10 +101,16 @@ async function run(browser, width, height, label) {
       const req = route.request().postDataJSON();
       assert.ok(req.approval && req.job.hash && req.consent);
       agentUid = String(10_000_000 + width * 10 + starts);
-      await page.evaluate((uid) => { window.agentUid = uid; }, agentUid);
+      const serverNow = Date.now();
+      await page.evaluate(({uid, serverNow}) => {
+        window.agentUid = uid;
+        window.fixtureStart = serverNow;
+      }, {uid: agentUid, serverNow});
       return route.fulfill({
         json: {
           agent_id: 'fixture',
+          deadlineAt: serverNow + 600000,
+          serverNow,
           agent_uid: agentUid,
           stop: 'local',
           deliveryKey: tools ? key.toString('base64') : '',
@@ -108,6 +119,7 @@ async function run(browser, width, height, label) {
     }
     if (url.pathname === '/api/stop-conversation') {
       stops++;
+      if (stops === 4) return route.fulfill({ status: 503, json: { success: false } });
       return route.fulfill({ json: { success: stops !== 1 } });
     }
     if (url.pathname === '/api/jobs' && (fixtures || board !== 'live')) {
@@ -148,6 +160,14 @@ async function run(browser, width, height, label) {
   };
   const button = (name) => page.getByRole('button', { name, exact: true });
   const click = async (name) => button(name).first().click();
+  const evidence = async () => {
+    await click('Open Inspector');
+    const download = page.waitForEvent('download');
+    await click('Export session evidence');
+    const snapshot = JSON.parse(await readFile(await (await download).path(), 'utf8'));
+    await page.keyboard.press('Escape');
+    return snapshot;
+  };
   const field = (name) => page.getByLabel(name, { exact: true });
   const approve = async () => {
     await page.getByRole('checkbox').first().check();
@@ -444,6 +464,9 @@ async function run(browser, width, height, label) {
     assert.ok(packet.evidence.every((e) => e.field !== 'examples'));
     assert.ok(packet.evidence.some((e) => e.field === 'unanswered' && e.speaker === 'agent'));
     assert.equal(stops, 2);
+    const manual = await evidence();
+    assert.equal(manual.endReason, 'manual');
+    assert.deepEqual(manual.events.filter((e) => e.label === 'Stop manual').map((e) => e.detail), ['rejected', 'success']);
     assert.equal(starts, 2);
     await click('Clear all');
     await field('Display name (optional)').waitFor();
@@ -520,9 +543,55 @@ async function run(browser, width, height, label) {
     await simulateTime(485000);
     await show('Two minutes left');
     await shot('local-draft');
-    await simulateTime(122000);
-    await show('Session ended.');
+    const resumeAt = async (ms) => page.evaluate((ms) => {
+      Date.now = () => window.fixtureStart + ms;
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('focus'));
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    }, ms);
+    await resumeAt(539000);
+    await show('Demo ends in 01:01');
+    await resumeAt(540000);
+    await show('Final minute.');
+    assert.equal(await page.getByText(/Two minutes left/).count(), 0);
+    await shot('final-minute');
+    await resumeAt(569000);
+    await show('Demo ends in 00:31');
+    assert.equal(await button('Skip').isEnabled(), true);
+    await resumeAt(570000);
+    await show('Wrapping up.');
+    await page.waitForFunction(() => window.commands.length === 2);
+    const cues = await page.evaluate(() => window.commands);
+    assert.deepEqual(cues.map((m) => m.priority), ['APPEND', 'APPEND']);
+    assert.match(cues[1].text, /No more questions/);
+    assert.ok(await button('Skip').isDisabled());
+    await shot('closing');
+    messages.push({ uid: '0', turn_id: 39, status: 0, text: 'One final unfinished example' });
+    await captions();
+    await show('One final unfinished example');
+    await resumeAt(598959);
+    await page.evaluate(() => window.state('error', 'private fixture reason'));
+    await show('The interviewer reported an error');
+    await resumeAt(599000);
+    assert.equal(stops, 3);
+    await resumeAt(600000);
+    await show('Your session is still open');
+    assert.deepEqual(await page.evaluate(() => [window.joined, window.publishing]), [false, false]);
+    await resumeAt(601000);
     assert.equal(stops, 4);
+    await resumeAt(605000);
+    await show('Session ended.');
+    assert.equal(stops, 5);
+    await page.locator('#last-session-transcript').getByText('Incomplete', { exact: true }).waitFor();
+    const automatic = await evidence();
+    assert.equal(automatic.endReason, 'deadline');
+    assert.equal(automatic.deadlineAt - automatic.startedAt, 600000);
+    assert.ok(automatic.events.some((e) => e.label === 'agent_error' && e.time - automatic.startedAt === 598959));
+    assert.doesNotMatch(JSON.stringify(automatic), /private fixture reason/);
+    assert.deepEqual(automatic.events.filter((e) => e.label === 'Stop deadline').map((e) => e.detail), ['HTTP_503', 'success']);
+    assert.equal(automatic.messages.at(-1).text, 'One final unfinished example');
+    assert.equal(automatic.messages.at(-1).streaming, true);
+    assert.equal(await page.evaluate(() => window.commands.length), 2);
     async function checkEnded(name) {
       const bounds = await page.locator('#last-session-transcript').evaluate((panel) => {
         const log = panel.querySelector('[role=log]');
@@ -590,14 +659,44 @@ async function run(browser, width, height, label) {
     await show('Demo interview complete');
     await show('I prefer a hybrid schedule.');
     await checkEnded('confirmed');
-    assert.equal(stops, 4);
+    assert.equal(stops, 5);
+    const finalDownload = page.waitForEvent('download');
+    await click('Download summary');
+    const finalPacket = JSON.parse(await readFile(await (await finalDownload).path(), 'utf8'));
+    assert.equal(finalPacket.notes.preferences, 'I prefer a hybrid schedule.');
+    assert.doesNotMatch(JSON.stringify(finalPacket.notes), /unfinished example/);
+    if (width > 900) {
+      for (const reason of ['idle', 'agent_error', 'transport', 'disconnect']) {
+        await click('Start again');
+        await page.locator('.posting-copy').waitFor();
+        await approve();
+        await click('Start screening interview');
+        await page.waitForFunction(() => typeof window.transcript === 'function');
+        await page.evaluate((reason) => {
+          window.state('idle', '');
+          if (reason === 'disconnect') window.connection('DISCONNECTED', 'CONNECTED', 'NETWORK_ERROR');
+          else if (reason === 'transport') window.expire();
+          else window.state('ended', reason === 'idle' ? 'IDLE_TIMEOUT' : 'AGENT_ERROR');
+          document.querySelector('[aria-label="End voice session"]')?.click();
+          window.dispatchEvent(new Event('focus'));
+        }, reason);
+        await show('Session ended.');
+        const ended = await evidence();
+        assert.equal(ended.endReason, reason === 'disconnect' ? 'transport' : reason);
+        if (reason === 'disconnect' || reason === 'transport') {
+          const detail = reason === 'disconnect' ? 'RTC_DISCONNECTED' : 'TOKEN_EXPIRED';
+          assert.ok(ended.events.some((e) => e.label === 'transport' && e.detail === detail));
+        }
+      }
+      assert.equal(stops, 9);
+    }
     assert.deepEqual(errors, []);
     console.log(
       label,
       width,
       height,
       fixtures ? 'Fixture board' : 'Public board',
-      'PASS: real intake, no automatic mic, drawers, selection, paste, PDF, edit, consent, simulated failure/retry, transcript growth, history, hidden arrivals, follow, skip, repeat, RTM recovery, correction, stop retry, download, clear, reload, board fallbacks, simulated spoken stop event, missed progress, reordering, reconnect, answer links, evidence, automatic review, deadline without callbacks and ended transcript bounds.',
+      'PASS: real intake, no automatic mic, drawers, selection, paste, PDF, edit, consent, simulated failure/retry, transcript growth, history, hidden arrivals, follow, skip, repeat, RTM recovery, correction, stop retry, download, clear, reload, board fallbacks, simulated spoken stop event, missed progress, reordering, reconnect, answer links, evidence, automatic review, clock cues, deadline with retry, independent errors, last partial, evidence export and ended transcript bounds.',
     );
   } catch (error) {
     console.error(errors, (await page.locator('body').innerText()).slice(-460));

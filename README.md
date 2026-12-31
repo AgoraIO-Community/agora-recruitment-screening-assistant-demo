@@ -91,14 +91,16 @@ See [env.local.example](env.local.example) for the configuration template.
 
 ```bash
 pnpm run doctor
-pnpm run dev --port 3212
+pnpm run dev
 ```
 
 The first two values enable voice. Enable Signaling as well as Conversational AI. For Agent-driven topics, notes and voice stop requests, set the three server-only callback values. Use a public HTTPS origin such as `https://interview.example.com` without a trailing slash and Agora REST Customer ID and Secret. The Agent must be able to reach `/api/interview-tool`. Localhost alone cannot receive hosted callbacks. With these settings absent, use a spoken recap, automatic local transcript draft and the end button. Optional `INTERVIEW_SIGNING_SECRET` should be a shared high-entropy secret of at least 32 bytes. The default derives signing from the server certificate. Never put server secrets in public variables.
 
-Open http://localhost:3212, check the posting and candidate details, confirm your review and consent, then choose **Start screening interview** and allow the microphone.
+Open the local URL printed in the terminal.
 
-Each session ends automatically after 10 minutes; choose Start again to continue.
+Check the posting and candidate details, confirm your review and consent, then choose **Start screening interview** and allow the microphone.
+
+The browser stops the interview at 10 minutes. A reminder appears with one minute left. At 30 seconds the interviewer is asked to wrap up without new questions. Speech may still be cut short. Review and download your notes before choosing Start again.
 
 Recruiter follow-up covers only role questions you asked that still need an answer. **Skip** moves on immediately. The draft records a skip only when the current interviewer turn is a complete question. Check the notes before confirming, especially after an interruption. A mixed turn can include a topic change alongside an example because evidence preserves the full quote.
 

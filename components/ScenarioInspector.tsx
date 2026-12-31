@@ -109,6 +109,12 @@ export function ScenarioInspector({
                 <dt>Session</dt>
                 <dd>{snapshot.lifecycle}</dd>
               </div>
+              {snapshot.endReason && (
+                <div>
+                  <dt>Stop trigger</dt>
+                  <dd>{snapshot.endReason}</dd>
+                </div>
+              )}
               <div>
                 <dt>RTC connection</dt>
                 <dd>{snapshot.transport}</dd>
@@ -309,7 +315,7 @@ export function ScenarioInspector({
           <TabsContent value="events" className="demo-inspector-content">
             <h3>Observed event timeline</h3>
             <p className="demo-note">
-              Most recent 100 events. Activity, transport and interruptions come
+              Up to 100 recent events plus a separate history of issues and stop results. Activity, transport and interruptions come
               from session events; their receipt time is shown in your browser’s
               local time.
             </p>

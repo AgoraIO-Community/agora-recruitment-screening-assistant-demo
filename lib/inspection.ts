@@ -38,6 +38,8 @@ export interface InspectionSnapshot {
   lifecycle: 'ready' | 'starting' | 'live' | 'ended' | 'error';
   startedAt: number | null;
   endedAt: number | null;
+  endReason?: import('./interview/timing').EndReason;
+  deadlineAt?: number;
   transport: string;
   agentState: AgentSignalState;
   microphoneState: MicrophoneState | null;

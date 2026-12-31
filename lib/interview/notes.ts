@@ -1,3 +1,4 @@
+import { cues } from './timing';
 import type { InspectionMessage } from '../inspection';
 import { factual, type Summary } from './contracts';
 
@@ -78,6 +79,7 @@ export function answers(messages: InspectionMessage[]) {
       !m.streaming &&
       m.text.trim() &&
       m.text !== '…' &&
+      !Object.values(cues).includes(whole(m.text)) &&
       intent(m.text).hasContent &&
       factual(m.text),
   );

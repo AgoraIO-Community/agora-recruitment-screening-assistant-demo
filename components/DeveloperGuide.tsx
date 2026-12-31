@@ -110,8 +110,7 @@ NEXT_AGORA_APP_CERTIFICATE=your_app_certificate`}</code></pre>
             <CopyText text={d.runCommand} label="Copy startup commands" />
             <pre tabIndex={0}><code>{d.runCommand}</code></pre>
             <p>
-              Open the local URL shown in your terminal, allow microphone
-              access, and try:
+              Open the local URL printed in the terminal. For voice, allow microphone access and try:
             </p>
             <blockquote>{d.testRequest}</blockquote>
             <p>

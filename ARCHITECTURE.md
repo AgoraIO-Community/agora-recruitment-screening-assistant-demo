@@ -40,9 +40,11 @@ The local JSON download distinguishes candidate edits from transcript quotes and
 
 ## Session time limit
 
-LandingPage enforces a ten-minute browser session deadline from successful startup. It reuses the manual stop flow, checks wall time every second and on focus/visibility changes, and retries failed stops every five seconds. Successful stop retains the transcript and shows a timeout notice; starting again resets the deadline. Effect cleanup removes the timer/listeners. This is not a server-side usage cap: closed pages, suspended devices and network failures can delay Agent shutdown.
+The invite returns a deadline derived from the server's Agent token issuance second and the ten-minute practice limit. The browser accounts for startup time and checks wall time every second and on focus, visibility and page restoration. Browser RTC/RTM renewal cannot extend the Agent deadline. The SDK's expiresIn only affects auto-generated tokens. The explicit token is used here. The 30-second idle timeout applies after the specified remote user leaves the channel. Ordinary idle state and silence do not establish that timeout.
 
-The conversation header shows a small, muted countdown (10:00 left) immediately before the connection status. The last minute is highlighted, with an automatic-stop notice for screen readers. At the deadline the timer stays at 00:00 until stopping succeeds. Screen readers do not announce every tick.
+One guarded stop handles manual commands, expiry and terminal signals. Failed automatic stops retry after five seconds. At zero the RTC hooks release local media even if the server has yet to acknowledge the stop. Network failures, suspended pages and provider timing can delay shutdown. Inspector retains the triggering reason, stop results and independent error codes without raw provider messages. An Agent error alone does not prove why the session ended. Notes and the last transcript remain on the page for review and download.
+
+The conversation header shows a small, muted countdown (10:00 left) immediately before the connection status. At 60 and 30 seconds the page shows a reminder and queues a non-interrupting Agent cue. The closing cue asks for no further questions. A delayed or unavailable Agent can still be cut off. At the deadline the timer stays at 00:00 until stopping succeeds. Screen readers do not announce every tick.
 
 ## Ownership and deployment
 

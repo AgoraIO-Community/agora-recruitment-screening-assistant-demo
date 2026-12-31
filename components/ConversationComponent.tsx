@@ -21,6 +21,7 @@ import {
   type UserTranscription,
   type AgentTranscription,
 } from 'agora-agent-client-toolkit';
+import { agentExit, diagnosticCode } from '@/lib/interview/timing';
 import { VoiceDock } from './agent-ui/voice-dock';
 import type { VoiceState } from './status';
 import {
@@ -100,6 +101,8 @@ export default function ConversationComponent({
   rtmClient,
   onTokenWillExpire,
   onEndConversation,
+  onExit,
+  onIssue,
   onBuild,
   ending = false,
   sessionTimeRemaining = 600,
@@ -108,6 +111,7 @@ export default function ConversationComponent({
   onActivityChange,
   onInspectionChange,
 }: ConversationComponentProps) {
+  const expired = sessionTimeRemaining <= 0;
   const client = useRTCClient();
   const remoteUsers = useRemoteUsers();
   const [isEnabled, setIsEnabled] = useState(true);
@@ -168,6 +172,7 @@ export default function ConversationComponent({
     [],
   );
   const addConnectionIssue = useCallback((issue: ConnectionIssue) => {
+    onIssue(issue.source === 'agent' ? 'agent_error' : 'transport', diagnosticCode(issue.code));
     setConnectionIssues((prev) => {
       const isDuplicate = prev.some(
         (x) =>
@@ -179,7 +184,7 @@ export default function ConversationComponent({
       if (isDuplicate) return prev;
       return [issue, ...prev].slice(0, MAX_CONNECTION_ISSUES);
     });
-  }, []);
+  }, [onIssue]);
 
   useEffect(() => {
     if (!startupError) return;
@@ -224,7 +229,7 @@ export default function ConversationComponent({
       token: agoraData.token,
       uid: parseInt(agoraData.uid, 10),
     },
-    isReady,
+    isReady && !expired,
   );
 
   // Create mic track only after the StrictMode fake-unmount cycle completes (isReady).
@@ -235,7 +240,7 @@ export default function ConversationComponent({
   // Do NOT pass `isEnabled` — that ties track lifetime to mute state and breaks the Web Audio
   // track lifecycle. Mute uses track.setEnabled() only.
   const { localMicrophoneTrack, error: microphoneError } =
-    useLocalMicrophoneTrack(isReady);
+    useLocalMicrophoneTrack(isReady && !expired);
   const microphoneState: MicrophoneState = microphoneError
     ? 'unavailable'
     : !localMicrophoneTrack
@@ -289,7 +294,7 @@ export default function ConversationComponent({
   //     subsequent state changes (`joinSuccess` becoming true). That means
   //     AgoraVoiceAI.init() is called exactly once.
   useEffect(() => {
-    if (!isReady || !joinSuccess) return;
+    if (!isReady || !joinSuccess || expired) return;
 
     let cancelled = false;
 
@@ -318,12 +323,20 @@ export default function ConversationComponent({
         });
         // Agent state drives the visualizer, independent of RTC audio presence.
         ai.on(AgoraVoiceAIEvents.AGENT_STATE_CHANGED, (_, event) => {
+          if (cancelled) return;
           setAgentState(event.state);
+          const value = String(event.state).toLowerCase();
+          const state = ['idle', 'listening', 'thinking', 'speaking', 'silent', 'error', 'failed', 'stopped', 'ended'].includes(value)
+            ? value : 'unknown';
+          const code = diagnosticCode(event.reason);
+          const exit = agentExit(state, event.reason);
+          if (state === 'error' || exit === 'agent_error') onIssue('agent_error', code);
+          if (exit) onExit(exit);
           pushEvent(
             'state',
-            `Agent ${event.state}`,
-            event.reason,
-            `state-${event.turnID}-${event.state}-${event.timestamp}`,
+            'Agent ' + state,
+            code === 'unknown' ? undefined : code,
+            `state-${event.turnID}-${state}-${event.timestamp}`,
           );
         });
         ai.on(AgoraVoiceAIEvents.AGENT_METRICS, (_, metrics) => {
@@ -414,7 +427,7 @@ export default function ConversationComponent({
       } catch {}
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isReady, joinSuccess]);
+  }, [isReady, joinSuccess, expired]);
 
   // Raw RTM parsing is kept as a fallback for signaling-level errors and SAL status.
   useEffect(() => {
@@ -495,7 +508,7 @@ export default function ConversationComponent({
   }, [transcript]);
 
   // Publish local mic once the track exists; usePublish waits for RTC connection.
-  usePublish([localMicrophoneTrack]);
+  usePublish([localMicrophoneTrack], !expired);
 
   useClientEvent(client, 'user-joined', (user) => {
     if (user.uid.toString() === agentUID) setIsAgentConnected(true);
@@ -516,6 +529,14 @@ export default function ConversationComponent({
   useClientEvent(client, 'connection-state-change', (curState) => {
     setConnectionState(curState);
     pushEvent('transport', `RTC ${curState.toLowerCase()}`);
+  });
+
+  // Only an unexpected disconnect should stop the interview.
+  useClientEvent(client, 'connection-state-change', (curState, previous, reason) => {
+    if (!expired && !ending && curState === 'DISCONNECTED' && previous !== 'DISCONNECTING' && reason !== 'LEAVE') {
+      onIssue('transport', reason === 'TOKEN_EXPIRE' ? 'TOKEN_EXPIRED' : 'RTC_DISCONNECTED');
+      onExit('transport');
+    }
   });
 
   const connectionSeverity = useMemo<'normal' | 'warning' | 'error'>(() => {
@@ -588,25 +609,17 @@ export default function ConversationComponent({
   ]);
 
   useEffect(() => {
-    const errorEvents: InspectionEvent[] = connectionIssues.map((issue) => ({
-      id: `issue-${issue.id}`,
-      time: issue.timestamp,
-      kind: 'error',
-      label: `${issue.source}: ${issue.code}`,
-      detail: issue.message,
-    }));
     onInspectionChange?.({
       lifecycle: 'live',
-      startedAt: agoraData.startedAt ?? null,
+      startedAt: agoraData.startedAt,
+      deadlineAt: agoraData.deadlineAt,
       endedAt: null,
       transport: connectionState,
       agentState: signalState,
       microphoneState,
       metrics: agentMetrics,
       turns,
-      events: [...events, ...errorEvents]
-        .sort((a, b) => a.time - b.time)
-        .slice(-100),
+      events,
       messages: (currentInProgressMessage
         ? [...messageList, currentInProgressMessage]
         : messageList
@@ -622,6 +635,7 @@ export default function ConversationComponent({
   }, [
     onInspectionChange,
     agoraData.startedAt,
+    agoraData.deadlineAt,
     connectionState,
     signalState,
     microphoneState,
@@ -641,7 +655,7 @@ export default function ConversationComponent({
    * and break microphone ownership.
    */
   const handleMicToggle = useCallback(async () => {
-    if (micPending || !localMicrophoneTrack) return;
+    if (expired || micPending || !localMicrophoneTrack) return;
     setMicPending(true);
     const next = !isEnabled;
     const track = localMicrophoneTrack;
@@ -662,6 +676,7 @@ export default function ConversationComponent({
       setMicPending(false);
     }
   }, [
+    expired,
     isEnabled,
     localMicrophoneTrack,
     micPending,
@@ -670,20 +685,28 @@ export default function ConversationComponent({
   ]);
 
   const handleTokenWillExpire = useCallback(async () => {
-    if (!onTokenWillExpire || !joinedUID) return;
+    if (!onTokenWillExpire || !joinedUID || expired || ending) return;
     try {
-      // RTC and RTM renew independently, but the quickstart fetches both in one request.
+      // Renewal never changes the interview deadline or the Agent token.
       const { rtcToken, rtmToken } = await onTokenWillExpire(
         joinedUID.toString(),
       );
       await client?.renewToken(rtcToken);
       await rtmClient.renewToken(rtmToken);
-    } catch (error) {
-      console.error('Failed to renew Agora token:', error);
+    } catch {
+      addConnectionIssue({
+        id: 'token-renewal', source: 'rtc', agentUserId: agentUID,
+        code: 'TOKEN_RENEWAL_FAILED', message: 'Unable to renew the connection token.',
+        timestamp: Date.now(),
+      });
     }
-  }, [client, onTokenWillExpire, joinedUID, rtmClient]);
+  }, [client, onTokenWillExpire, joinedUID, rtmClient, addConnectionIssue, agentUID, expired, ending]);
 
   useClientEvent(client, 'token-privilege-will-expire', handleTokenWillExpire);
+  useClientEvent(client, 'token-privilege-did-expire', () => {
+    onIssue('transport', 'TOKEN_EXPIRED');
+    onExit('transport');
+  });
 
   const handleEndConversation = useCallback(async () => {
     await onEndConversation();
@@ -705,13 +728,6 @@ export default function ConversationComponent({
             Demo ends in {Math.floor(sessionTimeRemaining / 60).toString().padStart(2, '0')}:
             {(sessionTimeRemaining % 60).toString().padStart(2, '0')}
           </span>
-          {sessionTimeRemaining <= 60 && (
-            <span className="sr-only" role="status">
-              {sessionTimeRemaining === 0
-                ? 'Time limit reached. This session is ending.'
-                : 'Session ending soon. It will stop automatically at 00:00.'}
-            </span>
-          )}
           <ConnectionStatusPanel
             connectionState={connectionState}
             connectionSeverity={connectionSeverity}
@@ -742,7 +758,7 @@ export default function ConversationComponent({
       }
       audio={
         <div className="hidden">
-          {remoteUsers.map((user) => (
+          {!expired && remoteUsers.map((user) => (
             <RemoteUser key={user.uid} user={user} />
           ))}
         </div>

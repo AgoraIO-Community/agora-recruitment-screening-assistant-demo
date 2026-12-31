@@ -26,7 +26,13 @@ try {
   assert.match(success('--help'), /new or empty directory/);
   assert.notEqual(run().status, 0);
   const generated = path.join(temp, 'my app');
-  success(generated);
+  const instructions = success(generated);
+  const readme = execFileSync('tar', ['-xOf', tarball, 'package/README.md'], { encoding: 'utf8' });
+  for (const text of [instructions, readme]) {
+    assert.match(text, /^ *pnpm run dev$/m);
+    assert.match(text, /Open the local URL printed in the terminal/);
+    assert.doesNotMatch(text, /--port\b|localhost:\d+/);
+  }
   const manifest = JSON.parse(execFileSync('tar', ['-xOf', tarball, 'package/template-manifest.json'], { encoding: 'utf8' }));
   const packageManifest = JSON.parse(execFileSync('tar', ['-xOf', tarball, 'package/package.json'], { encoding: 'utf8' }));
   assert.equal(packageManifest.private, undefined);
